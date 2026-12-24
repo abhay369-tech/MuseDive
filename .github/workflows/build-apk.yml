@@ -1,11 +1,4 @@
 name: Build MuseDive APK
-# Bug 4 ka hal: phone/Termux me Java+Android SDK nahi hai, isliye
-# gradle-wrapper.jar yahan ban nahi sakta. Ye workflow GitHub ke
-# cloud par (jahan JDK 17 + Android SDK pehle se hai) APK banata hai —
-# wrapper jar ki zaroorat nahi, seedha gradle chalta hai.
-# Istemaal: is folder ko GitHub repo me push karo -> Actions tab ->
-# "Build MuseDive APK" -> Run workflow -> khatm hone par
-# "MuseDive-V10" artifact download karo.
 on:
   workflow_dispatch:
   push:
@@ -24,9 +17,9 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
-      - name: Rename APK to MuseDive-V10
-        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V10.apk
+      - name: Rename APK to MuseDive-V11
+        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V11.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MuseDive-V10
-          path: MuseDive-V10.apk
+          name: MuseDive-V11
+          path: MuseDive-V11.apk

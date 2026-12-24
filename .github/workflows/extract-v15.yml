@@ -22,10 +22,14 @@ jobs:
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('app/src/main/java/com/abhay/musedive/MainActivity.kt')
-          s = p.read_text()
-          for phrase in ['youtube kholo', 'scroll down', 'gana roko', 'alarm 7 baje']:
-              s = s.replace('"' + phrase + '"', "'" + phrase + "'")
-          p.write_text(s)
+          lines = p.read_text().splitlines(True)
+          for idx in (72, 82):
+              line = lines[idx]
+              first = line.find('"')
+              last = line.rfind('"')
+              if first != -1 and last > first:
+                  lines[idx] = line[:first+1] + line[first+1:last].replace('"', "'") + line[last:]
+          p.write_text(''.join(lines))
           PY
       - name: Commit extracted source
         run: |

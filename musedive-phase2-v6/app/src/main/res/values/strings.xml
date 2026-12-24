@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MuseDive</string>
+    <string name="service_label">MuseDive (Phase 2 - orb + action)</string>
+    <string name="accessibility_description">MuseDive Phase 2: gol orb se screen padhta hai aur tumhare command par tap, scroll, type, app kholna jaise action karta hai. Banking/UPI/WhatsApp par khud ruk jata hai, send/delete/pay par pehle CONFIRM poochhta hai.</string>
+</resources>

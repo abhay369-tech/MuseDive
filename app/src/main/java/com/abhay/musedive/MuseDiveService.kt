@@ -23,7 +23,7 @@ import android.view.accessibility.*
 import android.widget.*
 import kotlin.math.abs
 
-/** MuseDive Phase 2 V8 — Jarvis/Ultron orb + action engine + confirm gate. Local only, no INTERNET. */
+/** MuseDive Phase 2 V9 — Jarvis/Ultron orb + action engine + confirm gate. Skydive-style: local commands + optional AI brain loop. */
 class MuseDiveService : AccessibilityService() {
     companion object {
         @Volatile var instance: MuseDiveService? = null
@@ -161,7 +161,7 @@ class MuseDiveService : AccessibilityService() {
         val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args); recycle(node)
         return if (ok) "⌨️ Likha: \"$text\"" else "❌ Type nahi hua."
     }
-    // ---------- V8: saari apps, Hindi naam, voice, zyada commands ----------
+    // ---------- V9: saari apps, Hindi naam, voice, zyada commands ----------
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
     private val aliases = mapOf(
         "yutub" to "youtube", "yt" to "youtube", "insta" to "instagram",
@@ -219,7 +219,7 @@ class MuseDiveService : AccessibilityService() {
         return best?.takeIf { it.third > 0 }
     }
     fun openApp(name: String): String {
-        val hit = matchApp(name) ?: return "❌ V8 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
+        val hit = matchApp(name) ?: return "❌ V9 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
         val (label, pkg, _) = hit
         if (SafetyGate.isBlockedPackage(pkg)) return "⛔ Blocked app ($label) — nahi kholunga."
         var launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -232,9 +232,9 @@ class MuseDiveService : AccessibilityService() {
         }
         return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            startActivity(launch); "🚀 V8 Khola: $label"
+            startActivity(launch); "🚀 V9 Khola: $label"
         } catch (e: Exception) {
-            "❌ V8 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
+            "❌ V9 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
         }
     }
     private fun appsText(): String {
@@ -244,7 +244,7 @@ class MuseDiveService : AccessibilityService() {
                 (if (SafetyGate.isBlockedPackage(pkg)) "⛔ " else "• ") + label }
     }
     private fun helpText() = """
-        ❓ V8 COMMANDS (likho ya 🎤 bolo)
+        ❓ V9 COMMANDS (likho ya 🎤 bolo)
         • App: youtube / insta kholo / termux kholo (koi bhi app naam se)
         • apps = saari apps list · help = ye list
         • tap Search · Search dabao · tap 5 · long press X · double tap X
@@ -261,7 +261,14 @@ class MuseDiveService : AccessibilityService() {
         • time kya hai · date · battery kitni hai · screen padho
         • awaaz band/chalu · X dhundo (screen par)
         • Multi-step: youtube kholo phir search dabao
-        Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call CONFIRM.
+        • 🧠 ai <kaam> = Skydive-style AI khud step-by-step karega (key chahiye)
+        • chutku <sawal> = AI chat · ai roko = band
+        • dheere scroll / scroll karte jao · scroll roko
+        • <cheez> tak scroll karo · <cheez> dhundh kar tap karo
+        • youtube me <cheez> search karo (app khol+search+type khud)
+        • volume 50 · copy karo <text> · clipboard padho · history
+        • Orb long-press = seedha voice
+        Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call CONFIRM. AI ko blocked screen kabhi nahi bhejte.
     """.trimIndent()
     // ----- Hindi voice: sunna (mic) + bolna (TTS) -----
     private var tts: TextToSpeech? = null
@@ -275,6 +282,14 @@ class MuseDiveService : AccessibilityService() {
                 val r = tts?.setLanguage(Locale("hi", "IN"))
                 if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
                     tts?.setLanguage(Locale.ENGLISH)
+                // Companionable jaisi warm male feel: phone TTS se best match, pitch/rate tune.
+                // (Asli chutku voice clone nahi hai — wo cloud voice hai, ye offline phone voice hai.)
+                tts?.setPitch(0.88f); tts?.setSpeechRate(0.96f)
+                runCatching {
+                    tts?.voices?.firstOrNull { v ->
+                        v.locale.language == "hi" && v.name.contains("male", true)
+                    }?.let { tts?.voice = it }
+                }
                 ttsReady = true
             }
         }
@@ -325,6 +340,107 @@ class MuseDiveService : AccessibilityService() {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Bolo dost…")
         }
         tts?.stop(); rec.startListening(intent)
+    }
+    // ----- V9: slow scroll, AI loop, auto-search -----
+    @Volatile private var slowScrolling = false
+    @Volatile private var aiRunning = false
+    private val history = mutableListOf<String>()
+    private fun slowScroll(result: (String) -> Unit) {
+        if (slowScrolling) { result("🐢 Dheere scroll chal raha hai — roko bolna ho to 'scroll roko'"); return }
+        slowScrolling = true; closePanel()
+        fun step() {
+            if (!slowScrolling || stopped) { slowScrolling = false; return }
+            val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+            gesture(listOf(w/2f to h*0.62f, w/2f to h*0.42f), 900)
+            main.postDelayed({ step() }, 1400)
+        }
+        step(); result("🐢 Dheere-dheere scroll shuru — 'scroll roko' se band")
+    }
+    private fun scrollUntil(label: String, tapIt: Boolean, result: (String) -> Unit) {
+        closePanel(); var tries = 0
+        fun step() {
+            if (stopped) return
+            val hit = snapshotItems().second.firstOrNull { it.label.contains(label, true) }
+            if (hit != null) {
+                if (tapIt) tapAt(hit.x, hit.y)
+                result("🔍 Mil gaya: ${hit.label}" + if (tapIt) " — tap kar diya" else ""); speak("Mil gaya dost, ${hit.label}"); return
+            }
+            if (++tries > 12) { result("❌ 12 scroll ke baad bhi '$label' nahi mila"); return }
+            swipe(true); main.postDelayed({ step() }, 1100)
+        }
+        step()
+    }
+    private fun searchInApp(app: String, query: String, result: (String) -> Unit) {
+        result(openApp(app)); closePanel()
+        main.postDelayed({
+            if (stopped) return@postDelayed
+            val s = tapLabel("Search")
+            main.postDelayed({
+                if (stopped) return@postDelayed
+                result(typeText(query))
+                main.postDelayed({
+                    // suggestion/enter: pehla matching result tap try, warna rehne do
+                    val hit = snapshotItems().second.firstOrNull {
+                        it.kind == "btn" && it.label.contains(query.take(12), true) }
+                    if (hit != null) { tapAt(hit.x, hit.y); result("🔎 '$query' khola") }
+                    else result("🔎 '$query' likh diya — result dabao")
+                }, 1400)
+            }, 1200)
+        }, 2200)
+    }
+    /** Skydive-style AI loop: goal -> screen -> AI ek command -> safety -> execute -> phir screen. */
+    private fun aiGoal(goal: String, result: (String) -> Unit) {
+        if (!AiBrain.hasKey(this)) {
+            result("🧠 AI key nahi hai dost. MuseDive app me AI Brain section me apni key dalo (OpenAI/OpenRouter/nabh). Bina key ke local commands chalte rahenge."); return
+        }
+        if (SafetyGate.isBlockedPackage(currentPackage())) { result("⛔ Blocked app par AI nahi chalega."); return }
+        if (aiRunning) { result("🧠 AI pehle se kaam kar raha hai — 'ai roko' bolo"); return }
+        aiRunning = true; closePanel(); result("🧠 Samajh gaya dost, kar raha hu: $goal"); speak("Samajh gaya dost, kar raha hu")
+        var stepNo = 0; var lastCmd = ""; var repeats = 0
+        fun loop() {
+            if (!aiRunning || stopped) { aiRunning = false; result("⏸ AI roka"); return }
+            if (SafetyGate.isBlockedPackage(currentPackage())) { aiRunning = false; result("⛔ Blocked app aa gaya, AI ruk gaya."); return }
+            if (++stepNo > 10) { aiRunning = false; result("🧠 10 step ho gaye, ruk raha hu. Phir bolo to aage karunga."); return }
+            val screen = snapshotText().joinToString("\n").take(3500)
+            val system = "Tum MuseDive ho, Android phone agent. Har baar SIRF ek command do, kuch aur nahi. " +
+                "Allowed: open <app> | tap <label> | tap <number> | type <text> | scroll down | scroll up | back | home | wait | DONE <jawab> | ASK <sawal>. " +
+                "Bank/UPI/WhatsApp/password/OTP kabhi mat chhuo. Send/delete/pay par DONE se pehle ASK karo. Hinglish samjho."
+            val user = "Goal: $goal\nStep: $stepNo/10\nScreen:\n$screen"
+            Thread {
+                val reply = runCatching { AiBrain.ask(this, system, user) }
+                    .getOrElse { "ASK AI se jawab nahi aaya: ${it.message}" }
+                main.post {
+                    val cmd = reply.lines().firstOrNull()?.trim().orEmpty()
+                    when {
+                        cmd.startsWith("DONE", true) -> { aiRunning = false
+                            val ans = cmd.drop(4).trim().ifEmpty { "Ho gaya dost" }
+                            result("✅ $ans"); speak(ans) }
+                        cmd.startsWith("ASK", true) -> { aiRunning = false
+                            result("❓ ${cmd.drop(3).trim()}"); speak(cmd.drop(3).trim()) }
+                        cmd.equals("wait", true) -> main.postDelayed({ loop() }, 1800)
+                        cmd.isEmpty() -> { aiRunning = false; result("🧠 AI khaali jawab diya, ruk gaya") }
+                        else -> {
+                            if (cmd == lastCmd) repeats++ else { repeats = 0; lastCmd = cmd }
+                            if (repeats >= 2) { aiRunning = false; result("🧠 Ek hi step baar-baar ho raha tha, ruk gaya: $cmd"); return@post }
+                            result("🧠 Step $stepNo: $cmd")
+                            runSingle(cmd) { /* status */ }
+                            main.postDelayed({ loop() }, 2000)
+                        }
+                    }
+                }
+            }.start()
+        }
+        loop()
+    }
+    private fun aiChat(q: String, result: (String) -> Unit) {
+        if (!AiBrain.hasKey(this)) { result("🧠 Chat ke liye AI key chahiye — app me AI Brain me dalo. Bina key: help likho."); return }
+        result("🧠 Soch raha hu…")
+        Thread {
+            val ans = runCatching { AiBrain.ask(this,
+                "Tum chutku ho, Abhay ke dost. Simple Hinglish me chhota, saaf jawab do.", q) }
+                .getOrElse { "AI error: ${it.message}" }
+            main.post { result("🧠 $ans"); speak(ans) }
+        }.start()
     }
     private fun audio() = getSystemService(AUDIO_SERVICE) as AudioManager
     private fun volume(dir: Int): String {
@@ -411,6 +527,7 @@ class MuseDiveService : AccessibilityService() {
     }
     fun runCommand(rawIn: String, result: (String) -> Unit) {
         val cmd = hinglish(rawIn).trim(); if (cmd.isEmpty()) return
+        history.add(cmd); if (history.size > 30) history.removeAt(0)
         if (stopped) { result("⏸ STOP laga hai — CHALU dabao."); return }
         // Multi-step: "youtube kholo phir search dabao" — ek-ek karke, har ek safety se.
         val parts = cmd.split(Regex("\\s+(phir|then)\\s+|;"))
@@ -441,7 +558,7 @@ class MuseDiveService : AccessibilityService() {
             low.contains("tarikh") || low.startsWith("awaaz") || low == "chup" ||
             low in listOf("mic", "suno", "bolo", "voice") || low.contains("padho") ||
             low.contains("volume") || low.contains("mute") || low.contains("gana") ||
-            low.contains("torch") || low.endsWith("dhundo") || low.startsWith("find ")
+            low.contains("torch") || low.startsWith("ai ") || low.startsWith("chutku ") || low == "history" || low.endsWith("dhundo") || low.startsWith("find ")
         if (!keepPanel) closePanel()
         val reopen = Regex("^(tap |type |likho |scroll|swipe|neeche|upar|long press|double tap)")
             .containsMatchIn(low) || low.endsWith(" dabao") || low.contains("click karo")
@@ -593,6 +710,45 @@ class MuseDiveService : AccessibilityService() {
                     .matchEntire(low)!!
                 openApp(cmd.substring(0, m.groupValues[1].length)) }
             low.endsWith(" search karo") -> search("google", cmd.dropLast(12))
+            low == "ai roko" || low == "stop ai" -> { aiRunning = false; slowScrolling = false; "⏸ AI/scroll roka" }
+            low.startsWith("ai ") || low.startsWith("ai:") -> { val g = cmd.drop(3).trim(); if (g.isEmpty()) "🧠 AI ko kaam bolo: ai youtube me lofi search karo" else { aiGoal(g, result); "🧠 AI shuru…" } }
+            low.startsWith("chutku ") -> { aiChat(cmd.drop(7).trim(), result); "🧠 …" }
+            low.contains("dheere scroll") || low.contains("slow scroll") ||
+                low.contains("scroll karte jao") || low.contains("scroll karte raho") -> {
+                slowScroll(result); "🐢 Dheere scroll…" }
+            low == "scroll roko" || low == "scroll band" || low == "scroll stop" -> {
+                slowScrolling = false; "⏸ Scroll roka" }
+            Regex("^(.+?) tak scroll karo$").matchEntire(low) != null -> {
+                val m = Regex("^(.+?) tak scroll karo$").matchEntire(low)!!
+                scrollUntil(cmd.substring(0, m.groupValues[1].length), false, result); "🔍 Dhundh raha hu…" }
+            Regex("^(.+?) dhundh kar (tap|dabao).*$").matchEntire(low) != null -> {
+                val m = Regex("^(.+?) dhundh kar (tap|dabao).*$").matchEntire(low)!!
+                scrollUntil(cmd.substring(0, m.groupValues[1].length), true, result); "🔍 Dhundh raha hu…" }
+            Regex("^(youtube|instagram|insta|chrome|telegram) (me|mein|par) (.+?) search karo$").matchEntire(low) != null -> {
+                val m = Regex("^(youtube|instagram|insta|chrome|telegram) (me|mein|par) (.+?) search karo$").matchEntire(low)!!
+                searchInApp(m.groupValues[1], cmd.substring(m.range.first).substringAfter(m.groupValues[2] + " ").removeSuffix(" search karo").trim(), result); "🔎 Search kar raha hu…" }
+            low.startsWith("wait ") || low.startsWith("ruko ") -> {
+                val n = Regex("(\\d+)").find(low)?.groupValues?.get(1)?.toLongOrNull() ?: 2
+                "⏳ ${n}s ruka" }
+            low == "history" || low == "pichle commands" -> {
+                panelText?.text = "🕘 Pichle commands:\n" + history.takeLast(15).joinToString("\n") { "• $it" }
+                "🕘 History neeche hai" }
+            low.startsWith("copy karo ") -> {
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("MuseDive", cmd.drop(10))); "📋 Copy kar diya" }
+            low == "clipboard padho" -> {
+                val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+                if (clip.isEmpty()) "📋 Clipboard khaali hai" else { speak(clip, force = true); "📋 $clip" } }
+            low.startsWith("volume ") && low.any { it.isDigit() } -> {
+                val pct = Regex("(\\d+)").find(low)?.groupValues?.get(1)?.toIntOrNull() ?: 50
+                val max = audio().getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audio().setStreamVolume(AudioManager.STREAM_MUSIC, (max * pct.coerceIn(0,100) / 100), AudioManager.FLAG_SHOW_UI)
+                "🔊 Volume $pct%" }
+            low.startsWith("url ") || low.startsWith("website ") -> {
+                var u = cmd.substringAfter(" ").trim()
+                if (!u.startsWith("http")) u = "https://$u"
+                openIntent(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "🌐 Khola: $u") }
             else -> {
                 // Sirf app ka naam bola to bhi kholo: "youtube", "insta", "termux"
                 val hit = if (low.split(" ").size <= 3) matchApp(cmd) else null
@@ -636,7 +792,12 @@ class MuseDiveService : AccessibilityService() {
                     if (moved) { params.x = startX + dx; params.y = startY + dy; runCatching { w.updateViewLayout(view, params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!moved && e.eventTime - downTime < 600) {
+                MotionEvent.ACTION_UP -> {
+                    if (!moved && e.eventTime - downTime >= 600) {
+                        stopped = false; view.active = true
+                        if (panel == null) togglePanel()
+                        startVoice { msg -> panelText?.text = msg }
+                    } else if (!moved && e.eventTime - downTime < 600) {
                     v.performClick()
                     // V6: orb dabana hi user ki haan hai — STOP apne aap hat jayega.
                     if (panel == null) { stopped = false; view.active = true }
@@ -667,16 +828,16 @@ class MuseDiveService : AccessibilityService() {
         val w = wm ?: return
         panel?.let { runCatching { w.removeView(it) }; panel = null; panelText = null; return }
         val status = TextView(this).apply {
-            text = if (stopped) "◉ V8 · STOP — CHALU dabao" else "◉ V8 · Online — likho ya 🎤 bolo"
+            text = if (stopped) "◉ V9 · STOP — CHALU dabao" else "◉ V9 · Online — likho ya 🎤 bolo"
             setTextColor(Color.rgb(0, 229, 255)); textSize = 13f; setPadding(dp(16), dp(8), dp(16), 0)
         }
         val title = TextView(this).apply {
-            text = "M U S E D I V E  ·  V8"; setTextColor(Color.WHITE); textSize = 18f
+            text = "M U S E D I V E  ·  V9"; setTextColor(Color.WHITE); textSize = 18f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.25f; setPadding(dp(16), dp(14), dp(16), 0)
         }
         val input = EditText(this).apply {
-            hint = "youtube kholo · gana roko · alarm 7 baje · help…"
+            hint = "ai youtube me lofi search karo · dheere scroll · help…"
             setHintTextColor(Color.rgb(110, 140, 160)); setTextColor(Color.WHITE); textSize = 15f
             background = glass(14, Color.argb(60, 255, 255, 255), Color.argb(90, 0, 229, 255))
             setPadding(dp(14), dp(10), dp(14), dp(10)); isSingleLine = true
@@ -710,6 +871,13 @@ class MuseDiveService : AccessibilityService() {
             addView(chip("❓ Help", "help", status))
             addView(chip("📸 Shot", "screenshot", status))
         }
+        val chips4 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0)
+            addView(chip("🧠 AI", "ai ", status))
+            addView(chip("🐢 Slow Scroll", "dheere scroll", status))
+            addView(chip("⏸ Roko", "ai roko", status))
+            addView(chip("🕘 History", "history", status))
+        }
         val tv = TextView(this).apply {
             text = snapshotText().joinToString("\n"); setTextColor(Color.rgb(200, 230, 240))
             textSize = 12.5f; typeface = Typeface.MONOSPACE; setPadding(dp(16), dp(10), dp(16), dp(16))
@@ -738,7 +906,7 @@ class MuseDiveService : AccessibilityService() {
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = glass(24, Color.argb(242, 4, 14, 24), Color.argb(160, 0, 229, 255))
-            addView(title); addView(status); addView(inputRow); addView(chips1); addView(chips2); addView(chips3)
+            addView(title); addView(status); addView(inputRow); addView(chips1); addView(chips2); addView(chips3); addView(chips4)
             addView(ScrollView(this@MuseDiveService).apply { addView(tv) }, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(footer)
         }

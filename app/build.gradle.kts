@@ -9,7 +9,7 @@ android {
         applicationId = "com.abhay.musedive"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
+        versionCode = 9
         versionName = "0.8-phase2-v8"
     }
     buildTypes { release { isMinifyEnabled = false } }

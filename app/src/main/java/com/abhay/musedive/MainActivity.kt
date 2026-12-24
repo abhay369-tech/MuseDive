@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "PHASE 2 · ACTION CORE · V8"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
+            text = "PHASE 3 · SKYDIVE CORE · V9"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
             letterSpacing = 0.35f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
@@ -70,11 +70,38 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+        // V9 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
+        root.addView(TextView(this).apply {
+            text = "🧠 AI BRAIN (optional, Skydive-style)"; textSize = 15f
+            setTextColor(Color.rgb(0, 229, 255)); setPadding(dp(6), dp(14), dp(6), dp(6))
+        })
+        fun field(hint: String, value: String, password: Boolean = false) = EditText(this).apply {
+            this.hint = hint; setText(value); setHintTextColor(Color.rgb(110,140,160))
+            setTextColor(Color.WHITE); textSize = 13f; isSingleLine = true
+            if (password) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = glass(12, Color.argb(40,255,255,255), Color.argb(90,0,229,255))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        }
+        val epField = field("Endpoint (OpenAI/OpenRouter/nabh)", AiBrain.endpoint(this))
+        val modelField = field("Model (gpt-4o-mini / gpt-oss-20b…)", AiBrain.model(this))
+        val keyField = field("API Key yahan dalo (chat me kabhi nahi)", "", true)
+        root.addView(epField); root.addView(modelField); root.addView(keyField)
+        btn("🧠  AI Key Save Karo") {
+            if (keyField.text.isBlank() && !AiBrain.hasKey(this)) output.text = "Pehle key dalo dost. Key na ho to bhi local commands chalenge."
+            else {
+                AiBrain.save(this, epField.text.toString(), modelField.text.toString(),
+                    keyField.text.toString().ifBlank { AiBrain.prefs(this).getString("key","").orEmpty() })
+                keyField.setText("")
+                output.text = "🧠 AI Brain taiyaar! Orb panel me likho/bolo:\nai youtube me lofi music search karo\nai settings me wifi kholo\nchutku ek joke sunao\n\nNote: AI use karne par screen ka text tumhare chune provider ko jata hai. Bank/UPI/WhatsApp screen kabhi nahi bhejte."
+            }
+        }
+        btn("🗑  AI Key Hatao") { AiBrain.clear(this); output.text = "AI key hata di. Ab sab local chalega." }
         btn("⛔  STOP — sab band") {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "V8 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
+            text = "V9 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

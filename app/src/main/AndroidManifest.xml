@@ -5,9 +5,11 @@
          se aata hai, SYSTEM_ALERT_WINDOW permission nahi chahiye.
          Battery button ke liye sirf ye ek permission: -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- V8: Hindi voice command ke liye mic. Sirf jab tum mic dabao tab sunta hai. -->
+    <!-- V9: Hindi voice command ke liye mic. Sirf jab tum mic dabao tab sunta hai. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- V8: alarm/timer command ke liye. -->
+    <!-- V9: sirf optional AI brain ke liye. Key na dalo to kuch bahar nahi jata. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- V9: alarm/timer command ke liye. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- V7 FIX: <queries> ke baad bhi vivo par app nahi khula. Ye permission
          saari installed apps dikhati hai taaki koi bhi app khul sake.

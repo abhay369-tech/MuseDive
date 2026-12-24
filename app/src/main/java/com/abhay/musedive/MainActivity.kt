@@ -126,7 +126,7 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "◉ V14 AI-FIRST — kuch bhi bolo, main samjhunga
+            text = """◉ V14 AI-FIRST — kuch bhi bolo, main samjhunga
 
 1) Accessibility ON karo  2) Neeche free Gemini key dalo  3) 🎙 VOICE SESSION dabao  4) Jaise chutku se baat karte ho, waise bolo.
 
@@ -138,7 +138,7 @@ Command yaad nahi karna. Bolo jaise mann kare:
 Har baat seedha AI dimaag ko jati hai, screen dekh kar wo khud plan bana kar kaam karta hai, result check karta hai.
 Bina key sirf purane fixed command chalenge — isliye key zaroor dalo (free hai, chat me kabhi mat bhejo).
 
-Safety: bank/UPI/WhatsApp blocked, unki screen AI ko kabhi nahi jati. Bhejna/delete/pay/call par pehle poochhunga. OTP/PIN/password BLOCK."
+Safety: bank/UPI/WhatsApp blocked, unki screen AI ko kabhi nahi jati. Bhejna/delete/pay/call par pehle poochhunga. OTP/PIN/password BLOCK."""
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

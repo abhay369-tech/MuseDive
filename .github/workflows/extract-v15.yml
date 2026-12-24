@@ -21,11 +21,10 @@ jobs:
           test -n "$SRC"
           mkdir -p app
           cp -a "$SRC"/. app/
-          sed -i 's/MuseDive-V14/MuseDive-V15/g' .github/workflows/build-apk.yml
       - name: Commit extracted source
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add app .github/workflows/build-apk.yml
+          git add app
           git diff --cached --quiet || git commit -m 'Apply MuseDive V15 source'
           git push

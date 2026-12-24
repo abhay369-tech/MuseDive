@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MuseDive</string>
+    <string name="service_label">MuseDive (Phase 1 - sirf screen padhna)</string>
+    <string name="accessibility_description">MuseDive Phase 1: sirf screen par likha text padhta hai taaki tum dekh sako app kya dekh raha hai. Floating bubble se dusri app ki screen bhi padh sakta hai. Koi tap, type ya bhejna nahi hota. Banking/UPI apps par ye khud ruk jata hai.</string>
+</resources>

@@ -1,7 +1,7 @@
 package com.abhay.musedive
 
 /**
- * V14 command catalog — har line ek asli chalne wala command example hai
+ * V15 command catalog — har line ek asli chalne wala command example hai
  * (Hindi/Hinglish + English dono). help isi list se banta hai, isliye
  * jo help me dikhta hai wahi app samajhta hai. Count help ke upar dikhta hai.
  */
@@ -139,7 +139,7 @@ object CommandCatalog {
             "ai youtube me lofi search karo", "naya kaam settings kholo",
             "screen dekho", "session status"
         ),
-        "◉ V14 AI-FIRST (kuch bhi bolo, command yaad nahi karna)" to listOf(
+        "◉ V15 AI-FIRST (kuch bhi bolo, command yaad nahi karna)" to listOf(
             "arre youtube par lofi wala gana laga do",
             "screen par jo dikh raha hai samjhao",
             "settings me jaakar wifi wala kholo",
@@ -165,7 +165,7 @@ object CommandCatalog {
         if (chosen.isEmpty())
             return "❓ \"$filter\" wala group nahi mila. Sirf \"help\" likho, saare $total commands milenge."
         val sb = StringBuilder()
-        sb.append("❓ MUSEDIVE V14 AI-FIRST — kuch bhi bolo, AI samjhega\n")
+        sb.append("❓ MUSEDIVE V15 AI-FIRST — kuch bhi bolo, AI samjhega\n")
         sb.append("Neeche wale $total sirf bina-key fallback examples hain.\n")
         sb.append("Key lagi ho to command yaad karne ki zaroorat nahi.\n")
         for ((name, cmds) in chosen) {

@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * V14 AI-FIRST brain — har baat seedha yahan, fixed command baad me.
+ * V15 AI-FIRST brain — har baat seedha yahan, fixed command baad me.
  * OpenAI-compatible providers: Gemini (free tier), OpenRouter (free models),
  * OpenAI, nabh. Key SIRF phone ke private prefs me rehti hai — chat me kabhi nahi.
  * Screenshot (JPEG base64) sirf tab jata hai jab user AI kaam bole,
@@ -17,7 +17,8 @@ import java.net.URL
 object AiBrain {
     // Free preset 1: Google AI Studio ki free Gemini key.
     const val GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-    const val GEMINI_MODEL = "gemini-2.5-flash-lite" // V14: sabse fast free model
+    const val GEMINI_MODEL = "gemini-3.5-flash-lite" // V15: fast free-tier model (purana 2.5 naye users ke liye band)
+    const val GEMINI_FALLBACK_MODEL = "gemini-3.8-flash" // V15: primary fail ho to ye
     // Free preset 2: OpenRouter free router (free vision model khud chunta hai).
     const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
     const val OPENROUTER_MODEL = "openrouter/free"
@@ -30,7 +31,13 @@ object AiBrain {
     }
     fun clear(c: Context) { prefs(c).edit().clear().apply() }
     fun endpoint(c: Context) = prefs(c).getString("endpoint", GEMINI_ENDPOINT).orEmpty()
-    fun model(c: Context) = prefs(c).getString("model", GEMINI_MODEL).orEmpty()
+    fun model(c: Context): String {
+        val saved = prefs(c).getString("model", GEMINI_MODEL).orEmpty().trim()
+        // V15 migration: purana saved 2.5 model (404 deta tha) apne aap naye par le jao,
+        // warna V14 se upgrade karne par wahi error phir aayega.
+        return if (endpoint(c).contains("generativelanguage") &&
+            (saved.isBlank() || saved.startsWith("gemini-2.5"))) GEMINI_MODEL else saved
+    }
     fun providerName(c: Context): String {
         val e = endpoint(c)
         return when {
@@ -62,7 +69,7 @@ object AiBrain {
     }
 
     /**
-     * V14 AI-FIRST: boli hui baat + screen screenshot + accessibility list
+     * V15 AI-FIRST: boli hui baat + screen screenshot + accessibility list
      * EK saath AI dimaag ko. Fixed command me badalna band — user kuch bhi
      * bole, AI uska matlab (goal) khud samjhe, jaise chutku samajhta hai.
      * Jawab JSON: {"heard":"jo suna","goal":"kya karna hai, apne shabdon me",
@@ -101,8 +108,7 @@ object AiBrain {
                 .put("mime_type", "image/jpeg").put("data", img64)))
             val body = JSONObject().put("contents", JSONArray().put(JSONObject()
                 .put("parts", parts)))
-                .put("generationConfig", JSONObject().put("temperature", 0.2)
-                .put("thinkingConfig", JSONObject().put("thinkingBudget", 0))) // sochne me time band, turant jawab
+                .put("generationConfig", JSONObject().put("temperature", 0.2))
             fun attempt(m: String): String {
             val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
                 m + ":generateContent"
@@ -123,8 +129,8 @@ object AiBrain {
             val chosen = model(c).ifBlank { GEMINI_MODEL }
             try { attempt(chosen) }
             catch (e: Exception) {
-                // Fast model audio na le to bada model, kaam rukna nahi chahiye.
-                if (chosen.contains("lite")) attempt("gemini-2.5-flash") else throw e
+                // Primary model fail ho (404/audio na le) to fallback model, kaam rukna nahi chahiye.
+                if (chosen != GEMINI_FALLBACK_MODEL) attempt(GEMINI_FALLBACK_MODEL) else throw e
             }
         } else {
             val parts = JSONArray()

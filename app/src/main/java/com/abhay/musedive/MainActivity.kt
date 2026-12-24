@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "◉ V14 · AI-FIRST ◉"; textSize = 20f; setTextColor(Color.rgb(0, 229, 255))
+            text = "◉ V15 · AI-FIRST ◉"; textSize = 20f; setTextColor(Color.rgb(0, 229, 255))
             textSize = 20f; letterSpacing = 0.2f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
@@ -61,33 +61,33 @@ class MainActivity : Activity() {
                     output.text = "Orb aa gaya ◉ — dusri app kholo, orb dabao, command likho:\nyoutube kholo · 🎤 bolo · tap Search · scroll down · help" }
             }; refresh()
         }
-        // V14: app khulte hi mic permission maango — voice hi sabse pehle.
+        // V15: app khulte hi mic permission maango — voice hi sabse pehle.
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         btn("🎙  VOICE SESSION CHALU (kuch bhi bolo)", true) {
             val svc = MuseDiveService.instance
-            if (svc == null) output.text = "Pehle Accessibility me MuseDive V14 ON karo, phir yahan aao."
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V15 ON karo, phir yahan aao."
             else { MuseDiveService.stopped = false; svc.showBubble()
                 svc.startVoiceSession { msg -> runOnUiThread { output.text = msg } }
-                output.text = "🎙 Session chalu! Mic lagatar khula hai, beep nahi aayegi. Upar level meter hilega jab bologe.\nStep by step bolo: \"youtube kholo\" phir \"scroll down\"\nBand: \"session band karo\" · Mode: \"dekho mode\" / \"madad mode\" / \"khud karo mode\"" }
+                output.text = "🎙 Session chalu! Mic lagatar khula hai, beep nahi aayegi. Upar level meter hilega jab bologe.\nStep by step bolo: "youtube kholo" phir "scroll down"\nBand: "session band karo" · Mode: "dekho mode" / "madad mode" / "khud karo mode"" }
             refresh()
         }
         btn("🧪  MIC TEST (suna hua dikhega)") {
             val svc = MuseDiveService.instance
-            if (svc == null) output.text = "Pehle Accessibility me MuseDive V14 ON karo."
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V15 ON karo."
             else svc.startMicTest { msg -> runOnUiThread { output.text = msg } }
         }
         btn("🎤  Mic Permission (Hindi voice ke liye)") {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-            output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n\"YouTube kholo\" · \"gana roko\" · \"alarm 7 baje\""
+            output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n"YouTube kholo" · "gana roko" · "alarm 7 baje""
         }
         btn("⚙  Accessibility Settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("🔋  Battery Unrestricted (Vivo)") {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
-        // V14 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
+        // V15 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
         root.addView(TextView(this).apply {
             text = "🧠 AI BRAIN — Skydive-same (free key app me dalo)"; textSize = 15f
             setTextColor(Color.rgb(0, 229, 255)); setPadding(dp(6), dp(14), dp(6), dp(6))
@@ -126,14 +126,14 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = """◉ V14 AI-FIRST — kuch bhi bolo, main samjhunga
+            text = """◉ V15 AI-FIRST — kuch bhi bolo, main samjhunga
 
 1) Accessibility ON karo  2) Neeche free Gemini key dalo  3) 🎙 VOICE SESSION dabao  4) Jaise chutku se baat karte ho, waise bolo.
 
 Command yaad nahi karna. Bolo jaise mann kare:
-\"arre youtube par lofi gana laga do\"
-\"screen par ye kya dikh raha hai samjhao\"
-\"thoda neeche karo\" · \"ruk jao\" · \"session band karo\"
+"arre youtube par lofi gana laga do"
+"screen par ye kya dikh raha hai samjhao"
+"thoda neeche karo" · "ruk jao" · "session band karo"
 
 Har baat seedha AI dimaag ko jati hai, screen dekh kar wo khud plan bana kar kaam karta hai, result check karta hai.
 Bina key sirf purane fixed command chalenge — isliye key zaroor dalo (free hai, chat me kabhi mat bhejo).

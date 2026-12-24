@@ -1,0 +1,31 @@
+name: Fix V14
+on:
+  push:
+    paths:
+      - '.github/workflows/fix-v14.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix multiline string
+        run: |
+          python3 - << 'PY'
+          p='app/src/main/java/com/abhay/musedive/MainActivity.kt'
+          lines=open(p,encoding='utf-8').readlines()
+          print('129:',lines[128])
+          print('141:',lines[140])
+          assert 'V14 AI-FIRST' in lines[128]
+          assert 'BLOCK.' in lines[140]
+          lines[128]=lines[128].replace('text = "','text = """',1)
+          lines[140]=lines[140].replace('BLOCK."','BLOCK."""',1)
+          open(p,'w',encoding='utf-8').writelines(lines)
+          PY
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Fix V14 multiline string" || echo "nothing to commit"
+          git push

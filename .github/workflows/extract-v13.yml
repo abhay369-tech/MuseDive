@@ -1,0 +1,32 @@
+name: Extract V13
+on:
+  push:
+    paths: ['musedive-phase5-v13.zip', '.github/workflows/extract-v13.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and push
+        run: |
+          if [ ! -f musedive-phase5-v13.zip ]; then echo "zip not found"; exit 0; fi
+          mkdir -p /tmp/v13
+          unzip -o musedive-phase5-v13.zip -d /tmp/v13
+          SRC=/tmp/v13
+          count=$(find /tmp/v13 -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$count" = "1" ]; then
+            only=$(find /tmp/v13 -mindepth 1 -maxdepth 1)
+            if [ -d "$only" ]; then SRC="$only"; fi
+          fi
+          cp -r "$SRC"/. .
+          rm -f musedive-phase5-v13.zip
+          git checkout -- .github
+          git clean -fd .github
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "V13 extracted" || echo "nothing to commit"
+          git push

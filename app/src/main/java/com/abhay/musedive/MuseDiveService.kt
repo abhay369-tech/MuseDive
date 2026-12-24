@@ -23,7 +23,7 @@ import android.view.accessibility.*
 import android.widget.*
 import kotlin.math.abs
 
-/** MuseDive Phase 2 V9 — Jarvis/Ultron orb + action engine + confirm gate. Skydive-style: local commands + optional AI brain loop. */
+/** MuseDive Phase 2 V11 — Jarvis/Ultron orb + action engine + confirm gate. Skydive-style: local commands + optional AI brain loop. */
 class MuseDiveService : AccessibilityService() {
     companion object {
         @Volatile var instance: MuseDiveService? = null
@@ -161,7 +161,7 @@ class MuseDiveService : AccessibilityService() {
         val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args); recycle(node)
         return if (ok) "⌨️ Likha: \"$text\"" else "❌ Type nahi hua."
     }
-    // ---------- V9: saari apps, Hindi naam, voice, zyada commands ----------
+    // ---------- V11: saari apps, Hindi naam, voice, zyada commands ----------
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
     private val aliases = mapOf(
         "yutub" to "youtube", "yt" to "youtube", "insta" to "instagram",
@@ -219,7 +219,7 @@ class MuseDiveService : AccessibilityService() {
         return best?.takeIf { it.third > 0 }
     }
     fun openApp(name: String): String {
-        val hit = matchApp(name) ?: return "❌ V9 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
+        val hit = matchApp(name) ?: return "❌ V11 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
         val (label, pkg, _) = hit
         if (SafetyGate.isBlockedPackage(pkg)) return "⛔ Blocked app ($label) — nahi kholunga."
         var launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -232,9 +232,9 @@ class MuseDiveService : AccessibilityService() {
         }
         return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            startActivity(launch); "🚀 V9 Khola: $label"
+            startActivity(launch); "🚀 V11 Khola: $label"
         } catch (e: Exception) {
-            "❌ V9 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
+            "❌ V11 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
         }
     }
     private fun appsText(): String {
@@ -243,33 +243,7 @@ class MuseDiveService : AccessibilityService() {
             apps.joinToString("\n") { (label, pkg) ->
                 (if (SafetyGate.isBlockedPackage(pkg)) "⛔ " else "• ") + label }
     }
-    private fun helpText() = """
-        ❓ V9 COMMANDS (likho ya 🎤 bolo)
-        • App: youtube / insta kholo / termux kholo (koi bhi app naam se)
-        • apps = saari apps list · help = ye list
-        • tap Search · Search dabao · tap 5 · long press X · double tap X
-        • type/likho <text> · saaf karo · chipkao (paste)
-        • scroll down/up · swipe left/right · neeche/upar
-        • back/piche · home/ghar · recents · notifications · quick settings
-        • screenshot · lock karo · torch on/off
-        • volume badhao/kam · mute · gana chalao/roko/agla/pichla gana
-        • alarm 7 baje · alarm 7:30 sham · timer 5 minute
-        • google par <cheez> · youtube par <cheez> search karo
-        • maps par <jagah> · play store par <app>
-        • call <number> (pehle CONFIRM, dialer khulega)
-        • wifi/bluetooth/display/sound settings kholo
-        • time kya hai · date · battery kitni hai · screen padho
-        • awaaz band/chalu · X dhundo (screen par)
-        • Multi-step: youtube kholo phir search dabao
-        • 🧠 ai <kaam> = Skydive-style AI khud step-by-step karega (key chahiye)
-        • chutku <sawal> = AI chat · ai roko = band
-        • dheere scroll / scroll karte jao · scroll roko
-        • <cheez> tak scroll karo · <cheez> dhundh kar tap karo
-        • youtube me <cheez> search karo (app khol+search+type khud)
-        • volume 50 · copy karo <text> · clipboard padho · history
-        • Orb long-press = seedha voice
-        Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call CONFIRM. AI ko blocked screen kabhi nahi bhejte.
-    """.trimIndent()
+    private fun helpText(filter: String = "") = CommandCatalog.helpText(filter)
     // ----- Hindi voice: sunna (mic) + bolna (TTS) -----
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -341,10 +315,19 @@ class MuseDiveService : AccessibilityService() {
         }
         tts?.stop(); rec.startListening(intent)
     }
-    // ----- V9: slow scroll, AI loop, auto-search -----
+    // ----- V11: slow scroll, AI loop, auto-search -----
     @Volatile private var slowScrolling = false
     @Volatile private var aiRunning = false
     private val history = mutableListOf<String>()
+    @Volatile private var actionSpeed = 1 // 0 deliberate 1 balanced 2 fast
+    @Volatile private var planMode=false
+    private var customRules=""
+    private var overlayView: TextView?=null
+    private var pointerView: View?=null
+    private var lastScreenHash=""
+    private var usageStart=0L
+    private var lastCommand=""
+    private var speechRate=0.96f
     private fun slowScroll(result: (String) -> Unit) {
         if (slowScrolling) { result("🐢 Dheere scroll chal raha hai — roko bolna ho to 'scroll roko'"); return }
         slowScrolling = true; closePanel()
@@ -404,7 +387,7 @@ class MuseDiveService : AccessibilityService() {
             val screen = snapshotText().joinToString("\n").take(3500)
             val system = "Tum MuseDive ho, Android phone agent. Har baar SIRF ek command do, kuch aur nahi. " +
                 "Allowed: open <app> | tap <label> | tap <number> | type <text> | scroll down | scroll up | back | home | wait | DONE <jawab> | ASK <sawal>. " +
-                "Bank/UPI/WhatsApp/password/OTP kabhi mat chhuo. Send/delete/pay par DONE se pehle ASK karo. Hinglish samjho."
+                "User rules: "+(getSharedPreferences("musedive",MODE_PRIVATE).getString("rules","")?:"")+". Bank/UPI/WhatsApp/password/OTP kabhi mat chhuo. Send/delete/pay par DONE se pehle ASK karo. Hinglish samjho."
             val user = "Goal: $goal\nStep: $stepNo/10\nScreen:\n$screen"
             Thread {
                 val reply = runCatching { AiBrain.ask(this, system, user) }
@@ -503,6 +486,428 @@ class MuseDiveService : AccessibilityService() {
         return "👆 ${if (mode == "long") "Long press" else "Double tap"}: \"${q.trim()}\""
     }
 
+
+    // ---------- V11: 300+ commands ke naye families ----------
+    private fun settingsIntent(action: String, msg: String) = openIntent(Intent(action), msg)
+    private fun streamVolume(stream: Int, dir: Int, name: String): String {
+        audio().adjustStreamVolume(stream, dir, AudioManager.FLAG_SHOW_UI)
+        return if (dir == AudioManager.ADJUST_RAISE) "🔊 $name volume badhaya" else "🔉 $name volume kam kiya"
+    }
+    private fun pinch(out: Boolean): String {
+        val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+        val cx = w / 2f; val cy = h / 2f; val near = w * 0.08f; val far = w * 0.32f
+        val a1 = if (out) cx - near else cx - far; val b1 = if (out) cx - far else cx - near
+        val a2 = if (out) cx + near else cx + far; val b2 = if (out) cx + far else cx + near
+        val p1 = Path().apply { moveTo(a1, cy); lineTo(b1, cy) }
+        val p2 = Path().apply { moveTo(a2, cy); lineTo(b2, cy) }
+        dispatchGesture(GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p1, 0, 350))
+            .addStroke(GestureDescription.StrokeDescription(p2, 0, 350)).build(), null, null)
+        return if (out) "🔍 Zoom in" else "🔍 Zoom out"
+    }
+    private fun bigSwipe(down: Boolean, times: Int = 1): String {
+        val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+        repeat(times) { i ->
+            main.postDelayed({
+                val a = if (down) h * 0.88f else h * 0.12f
+                val b = if (down) h * 0.12f else h * 0.88f
+                gesture(listOf(w / 2f to a, w / 2f to b), 380)
+            }, i * 450L)
+        }
+        return if (down) "⬇ Neeche gaya" else "⬆ Upar gaya"
+    }
+    private fun focusedEditable(): AccessibilityNodeInfo? =
+        findNode { it.isEditable && it.isFocused } ?: findNode { it.isEditable }
+    private fun editAction(action: Int, msg: String): String {
+        val node = focusedEditable() ?: return "❌ Type ki jagah nahi mili — pehle box tap karo."
+        val ok = node.performAction(action); recycle(node)
+        return if (ok) msg else "❌ Nahi hua, box me text select karo pehle."
+    }
+    private fun deleteFromText(word: Boolean): String {
+        val node = focusedEditable() ?: return "❌ Type ki jagah nahi mili."
+        val cur = node.text?.toString().orEmpty(); recycle(node)
+        if (cur.isEmpty()) return "⌨️ Box pehle se khaali hai"
+        val next = if (word) cur.trimEnd().substringBeforeLast(' ', "") else cur.dropLast(1)
+        return typeText(next)
+    }
+    private fun calc(exprRaw: String): String {
+        val expr = exprRaw.replace("x", "*").replace("×", "*").replace("÷", "/")
+            .replace(Regex("[^0-9+\\-*/.() ]"), "").trim()
+        if (expr.isEmpty() || !expr.any { it.isDigit() }) return "❌ Hisaab bolo: hisaab 5+3"
+        return try {
+            var pos = 0
+            fun peek(): Char? = expr.getOrNull(pos)
+            lateinit var parseExpr: () -> Double
+            lateinit var parseTerm: () -> Double
+            lateinit var parseFactor: () -> Double
+            parseFactor = {
+                while (peek() == ' ') pos++
+                when (peek()) {
+                    '(' -> { pos++; val v = parseExpr(); if (peek() == ')') pos++; v }
+                    '-' -> { pos++; -parseFactor() }
+                    else -> { val st = pos
+                        while (peek()?.let { it.isDigit() || it == '.' } == true) pos++
+                        expr.substring(st, pos).toDouble() }
+                }
+            }
+            parseTerm = {
+                var v = parseFactor()
+                var done = false
+                while (!done) { when (peek()) {
+                    '*' -> { pos++; v *= parseFactor() }
+                    '/' -> { pos++; v /= parseFactor() }
+                    else -> done = true } }
+                v
+            }
+            parseExpr = {
+                var v = parseTerm()
+                var done = false
+                while (!done) { when (peek()) {
+                    '+' -> { pos++; v += parseTerm() }
+                    '-' -> { pos++; v -= parseTerm() }
+                    else -> done = true } }
+                v
+            }
+            val v = parseExpr()
+            val shown = if (v == v.toLong().toDouble()) v.toLong().toString()
+                else String.format(Locale.ENGLISH, "%.4f", v).trimEnd('0').trimEnd('.')
+            "🧮 $expr = $shown"
+        } catch (e: Exception) { "❌ Hisaab samjha nahi: $exprRaw" }
+    }
+    private fun executeExtra(cmd: String, low: String, result: (String) -> Unit): String? {
+        val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+        // --- baat-cheet ---
+        when (low) {
+            "hello", "hi", "namaste" -> return "👋 Hello dost! Bolo kya karu? \"help\" se ${CommandCatalog.total} commands dekho."
+            "kaun ho tum", "tum kaun ho" -> return "🤖 Main MuseDive V11 hu dost — tumhara phone agent. App kholna, tap, scroll, search, voice sab karta hu."
+            "tumhara naam kya hai", "naam kya hai" -> return "✨ Mera naam MuseDive V11 hai dost."
+            "shukriya", "thanks", "thank you", "dhanyavaad" -> return "😊 Koi baat nahi dost!"
+            "bye dost", "bye", "alvida" -> return "👋 Bye dost! Orb yahi rahega, jab chaho bula lena."
+        }
+        // --- repeat / undo / panel / orb ---
+        if (low in listOf("phir se karo", "repeat karo", "repeat")) {
+            if (lastCommand.isEmpty()) return "❌ Pichla command yaad nahi hai"
+            main.postDelayed({ runCommand(lastCommand, result) }, 300)
+            return "🔁 Phir se: $lastCommand"
+        }
+        if (low == "undo karo" || low == "undo") {
+            performGlobalAction(GLOBAL_ACTION_BACK); return "↩ Undo (back)"
+        }
+        if (low == "panel band karo" || low == "panel close") { closePanel(); return "✖ Panel band" }
+        if (low == "orb chhupao" || low == "orb hide") {
+            orb?.visibility = View.GONE; return "🫥 Orb chhupaya — app se wapas dikhao"
+        }
+        if (low == "orb dikhao" || low == "orb show") {
+            orb?.visibility = View.VISIBLE; return "👁 Orb dikhaya"
+        }
+        if (low == "history saaf karo") { history.clear(); return "🧹 History saaf" }
+        // --- tap jagah / coordinates / zoom ---
+        when {
+            low in listOf("beech me tap karo", "center tap", "beech me dabao") -> {
+                tapAt(w / 2, h / 2); return "👆 Beech me tap" }
+            low == "upar tap karo" -> { tapAt(w / 2, h / 4); return "👆 Upar tap" }
+            low == "neeche tap karo" -> { tapAt(w / 2, h * 3 / 4); return "👆 Neeche tap" }
+            low == "left tap" -> { tapAt(w / 6, h / 2); return "👆 Left tap" }
+            low == "right tap" -> { tapAt(w * 5 / 6, h / 2); return "👆 Right tap" }
+            low in listOf("zoom in", "bada karo") -> return pinch(true)
+            low in listOf("zoom out", "chhota karo") -> return pinch(false)
+        }
+        Regex("^tap (\\d+) (\\d+)$").matchEntire(low)?.let { m ->
+            tapAt(m.groupValues[1].toInt(), m.groupValues[2].toInt())
+            return "👆 Tap (${m.groupValues[1]},${m.groupValues[2]})"
+        }
+        Regex("^swipe (\\d+) (\\d+) (\\d+) (\\d+)$").matchEntire(low)?.let { m ->
+            gesture(listOf(m.groupValues[1].toFloat() to m.groupValues[2].toFloat(),
+                m.groupValues[3].toFloat() to m.groupValues[4].toFloat()), 350)
+            return "👉 Swipe kar diya"
+        }
+        // --- scroll bade ---
+        when {
+            low == "page down" -> return bigSwipe(true)
+            low == "page up" -> return bigSwipe(false)
+            low in listOf("sabse neeche", "bottom tak", "neeche tak") -> return bigSwipe(true, 5)
+            low in listOf("sabse upar", "top tak", "upar tak") -> return bigSwipe(false, 5)
+            low in listOf("refresh karo", "pull refresh") -> {
+                gesture(listOf(w / 2f to h * 0.25f, w / 2f to h * 0.75f), 500)
+                return "↻ Refresh" }
+        }
+        // --- text edit ---
+        when {
+            low in listOf("sab select karo", "select all") -> {
+                val node = focusedEditable() ?: return "❌ Type ki jagah nahi mili."
+                val len = node.text?.length ?: 0
+                val args = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, len) }
+                val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+                recycle(node); return if (ok) "🔤 Sab select kar diya" else "❌ Select nahi hua" }
+            low in listOf("copy selected", "selected copy karo") ->
+                return editAction(AccessibilityNodeInfo.ACTION_COPY, "📋 Copy kar diya")
+            low == "cut karo" ->
+                return editAction(AccessibilityNodeInfo.ACTION_CUT, "✂️ Cut kar diya")
+            low in listOf("enter dabao", "search enter") -> {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val node = focusedEditable()
+                    val ok = node?.performAction(
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) ?: false
+                    recycle(node)
+                    if (ok) return "⏎ Enter dabaa diya"
+                }
+                return "⏎ Enter ke liye keyboard ka search/enter button tap karo" }
+            low == "ek akshar mitao" -> return deleteFromText(false)
+            low == "last word mitao" -> return deleteFromText(true)
+            low == "keyboard band karo" -> {
+                performGlobalAction(GLOBAL_ACTION_BACK); return "⌨️ Keyboard band" }
+        }
+        // --- navigation naye ---
+        when {
+            low == "split screen" -> {
+                return if (Build.VERSION.SDK_INT >= 24) {
+                    performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN); "▦ Split screen"
+                } else "❌ Split screen is version par nahi" }
+            low == "power menu" -> {
+                performGlobalAction(GLOBAL_ACTION_POWER_DIALOG); return "⏻ Power menu" }
+            low == "notification band karo" -> {
+                if (Build.VERSION.SDK_INT >= 31)
+                    performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                else performGlobalAction(GLOBAL_ACTION_BACK)
+                return "🔔 Notifications band" }
+        }
+        // --- volume streams / ringer ---
+        when {
+            low.contains("ring volume badhao") ->
+                return streamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_RAISE, "Ring")
+            low.contains("ring volume kam") ->
+                return streamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_LOWER, "Ring")
+            low.contains("alarm volume badhao") ->
+                return streamVolume(AudioManager.STREAM_ALARM, AudioManager.ADJUST_RAISE, "Alarm")
+            low.contains("alarm volume kam") ->
+                return streamVolume(AudioManager.STREAM_ALARM, AudioManager.ADJUST_LOWER, "Alarm")
+            low.contains("notification volume badhao") ->
+                return streamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_RAISE, "Notification")
+            low.contains("notification volume kam") ->
+                return streamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_LOWER, "Notification")
+            low == "silent mode" -> {
+                audio().ringerMode = AudioManager.RINGER_MODE_SILENT; return "🔕 Silent mode" }
+            low == "vibrate mode" -> {
+                audio().ringerMode = AudioManager.RINGER_MODE_VIBRATE; return "📳 Vibrate mode" }
+            low == "normal mode" -> {
+                audio().ringerMode = AudioManager.RINGER_MODE_NORMAL; return "🔔 Normal mode" }
+            low in listOf("video aage karo", "fast forward") ->
+                return media(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, "⏩ Aage kiya")
+            low in listOf("video peeche karo", "rewind") ->
+                return media(KeyEvent.KEYCODE_MEDIA_REWIND, "⏪ Peeche kiya")
+            low == "media stop" -> return media(KeyEvent.KEYCODE_MEDIA_STOP, "⏹ Media roka")
+        }
+        // --- settings ke saare darwaze ---
+        val settingsMap = listOf(
+            "battery settings" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "storage settings" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
+            "apps settings" to Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+            "accessibility settings" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            "developer settings" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
+            "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
+            "date time settings" to Settings.ACTION_DATE_SETTINGS,
+            "language settings" to Settings.ACTION_LOCALE_SETTINGS,
+            "keyboard settings" to Settings.ACTION_INPUT_METHOD_SETTINGS,
+            "wallpaper settings" to Intent.ACTION_SET_WALLPAPER,
+            "notification settings" to Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS,
+            "privacy settings" to Settings.ACTION_PRIVACY_SETTINGS,
+            "security settings" to Settings.ACTION_SECURITY_SETTINGS,
+            "accounts settings" to Settings.ACTION_SYNC_SETTINGS,
+            "location settings" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            "hotspot settings" to "android.settings.TETHER_SETTINGS",
+            "data usage" to Settings.ACTION_DATA_USAGE_SETTINGS,
+            "mobile network settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "sim settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "default apps settings" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            "backup settings" to Settings.ACTION_PRIVACY_SETTINGS,
+            "system update" to Settings.ACTION_SYSTEM_UPDATE_SETTINGS,
+            "do not disturb settings" to Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+            "nfc settings" to Settings.ACTION_NFC_SETTINGS,
+            "vpn settings" to Settings.ACTION_VPN_SETTINGS
+        )
+        for ((phrase, action) in settingsMap) {
+            if (low.contains(phrase)) return settingsIntent(action, "⚙️ ${phrase.replaceFirstChar { it.uppercase() }} khola")
+        }
+        // --- search / rasta / paas ---
+        Regex("^(.+?) ka rasta$").matchEntire(low)?.let { m ->
+            return search("maps", cmd.substring(0, m.groupValues[1].length) + " directions")
+        }
+        if (low.startsWith("directions to ")) return search("maps", cmd.drop(14))
+        if (low.startsWith("paas me ")) return search("maps", cmd.drop(8) + " near me")
+        if (low.startsWith("nearby ")) return search("maps", cmd.drop(7) + " near me")
+        if (low.startsWith("link kholo ")) {
+            var u = cmd.drop(11).trim()
+            if (!u.startsWith("http")) u = "https://$u"
+            return openIntent(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "🌐 Khola: $u")
+        }
+        // --- call/message/share/calendar (sensitive par CONFIRM pehle hi lagta hai) ---
+        when {
+            low == "dialer kholo" -> return openIntent(
+                Intent(Intent.ACTION_DIAL), "📞 Dialer khola")
+            low.startsWith("sms likho ") || low.startsWith("message likho ") -> {
+                val text = cmd.substringAfter("likho ").trim()
+                return openIntent(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+                    .putExtra("sms_body", text), "💬 SMS app khola, text bhara hai — bhejna tumhare haath me")
+            }
+            low.startsWith("email likho ") -> {
+                val text = cmd.substringAfter("likho ").trim()
+                return openIntent(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                    .putExtra(Intent.EXTRA_TEXT, text), "✉️ Email app khola")
+            }
+            low.startsWith("share karo ") -> {
+                val text = cmd.drop(11).trim()
+                return openIntent(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, text), "Share karo"), "📤 Share sheet kholi")
+            }
+            low in listOf("contact jodo", "naya contact") -> return openIntent(
+                Intent(Intent.ACTION_INSERT, Uri.parse("content://com.android.contacts/contacts")),
+                "👤 Naya contact form khola")
+            low == "calendar event banao" || low.startsWith("reminder lagao") -> {
+                val title = if (low.startsWith("reminder lagao"))
+                    cmd.substringAfter("lagao").trim().ifEmpty { "Reminder" } else "Naya event"
+                return openIntent(Intent(Intent.ACTION_INSERT)
+                    .setData(Uri.parse("content://com.android.calendar/events"))
+                    .putExtra("title", title), "📅 Calendar event form khola: $title")
+            }
+        }
+        Regex("^(.+?) app info$").matchEntire(low)?.let { m ->
+            val hit = matchApp(cmd.substring(0, m.groupValues[1].length))
+                ?: return "❌ App nahi mila"
+            return openIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + hit.second)), "ℹ️ ${hit.first} ki app info")
+        }
+        Regex("^(.+?) uninstall$").matchEntire(low)?.let { m ->
+            val hit = matchApp(cmd.substring(0, m.groupValues[1].length))
+                ?: return "❌ App nahi mila"
+            return openIntent(Intent(Intent.ACTION_DELETE,
+                Uri.parse("package:" + hit.second)), "🗑️ ${hit.first} uninstall screen kholi")
+        }
+        // --- time extra ---
+        if (low.contains("aaj ka din"))
+            return "📅 Aaj " + SimpleDateFormat("EEEE", Locale.ENGLISH).format(Date()) + " hai dost"
+        if (low == "stopwatch kholo")
+            return openIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "⏱ Ghadi kholi")
+        if (low.contains("ghadi me alarm"))
+            return openIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "⏰ Alarm list kholi")
+        // --- info ---
+        when {
+            low.contains("charging hai") -> {
+                val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val st = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                return if (st == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    st == BatteryManager.BATTERY_STATUS_FULL) "🔌 Haan dost, charging ho rahi hai"
+                    else "🔋 Charging nahi ho rahi" }
+            low.contains("storage kitna") || low == "storage" -> {
+                val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                val freeGb = stat.availableBytes / 1_000_000_000.0
+                val totalGb = stat.totalBytes / 1_000_000_000.0
+                return String.format(Locale.ENGLISH,
+                    "💾 Storage: %.1f GB khaali / %.1f GB kul", freeGb, totalGb) }
+            low.contains("ram kitni") || low == "ram" -> {
+                val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+                val info = android.app.ActivityManager.MemoryInfo()
+                am.getMemoryInfo(info)
+                return String.format(Locale.ENGLISH, "🧠 RAM: %.1f GB khaali / %.1f GB kul",
+                    info.availMem / 1_000_000_000.0, info.totalMem / 1_000_000_000.0) }
+            low.contains("phone info") || low.contains("device info") ->
+                return "📱 ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+            low.contains("android version") ->
+                return "🤖 Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+            low.contains("screen size") ->
+                return "📐 Screen: ${w}×${h} pixels"
+            low.contains("kaun sa app") || low == "current app" ->
+                return "📱 Abhi khula app: ${currentPackage() ?: "pata nahi"}"
+            low.contains("internet hai") || low.contains("network check") -> {
+                val cm = getSystemService(CONNECTIVITY_SERVICE)
+                    as android.net.ConnectivityManager
+                val net = cm.activeNetwork
+                val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+                return when {
+                    caps == null -> "📶 Internet nahi lag raha dost"
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ->
+                        "📶 Internet hai — Wi-Fi par ho"
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ->
+                        "📶 Internet hai — mobile data par ho"
+                    else -> "📶 Internet hai dost" } }
+        }
+        // --- camera / files ---
+        when {
+            low in listOf("photo kheecho", "camera photo mode") -> return openIntent(
+                Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), "📷 Camera photo mode")
+            low == "video banao" -> return openIntent(
+                Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE), "🎥 Camera video mode")
+            low == "downloads kholo" -> return openIntent(
+                Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS), "⬇ Downloads khola")
+            low == "documents kholo" -> return openIntent(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE), "📁 Documents khola")
+            low == "tasveerein dikhao" -> return openApp("gallery")
+            low == "screenshot lo" -> {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+                    return "📸 Screenshot liya"
+                }
+                return "❌ Screenshot is version par nahi" }
+        }
+        // --- hisaab / convert / fun ---
+        if (low.startsWith("hisaab ")) return calc(cmd.drop(7))
+        if (low.startsWith("calculate ")) return calc(cmd.drop(10))
+        if (low.startsWith("kitna hota hai ")) return calc(cmd.drop(15))
+        Regex("^(\\d+(?:\\.\\d+)?) km mile me$").matchEntire(low)?.let { m ->
+            val v = m.groupValues[1].toDouble()
+            return String.format(Locale.ENGLISH, "📏 %.1f km = %.2f mile", v, v * 0.621371) }
+        Regex("^(\\d+(?:\\.\\d+)?) mile km me$").matchEntire(low)?.let { m ->
+            val v = m.groupValues[1].toDouble()
+            return String.format(Locale.ENGLISH, "📏 %.1f mile = %.2f km", v, v * 1.60934) }
+        Regex("^(\\d+(?:\\.\\d+)?) dollar rupee me$").matchEntire(low)?.let { m ->
+            val v = m.groupValues[1].toDouble()
+            return "💱 Rate roz badalta hai dost — lagbhag ₹${(v * 88).toInt()} (andaaz, pakka rate google par dekho)" }
+        Regex("^(\\d+(?:\\.\\d+)?) ghanta minute me$").matchEntire(low)?.let { m ->
+            val v = m.groupValues[1].toDouble()
+            return "⏰ ${m.groupValues[1]} ghanta = ${(v * 60).toInt()} minute" }
+        Regex("^(\\d+(?:\\.\\d+)?) kg gram me$").matchEntire(low)?.let { m ->
+            val v = m.groupValues[1].toDouble()
+            return "⚖️ ${m.groupValues[1]} kg = ${(v * 1000).toInt()} gram" }
+        when {
+            low in listOf("sikka uchhalo", "coin toss") ->
+                return if ((0..1).random() == 0) "🪙 Head aaya dost!" else "🪙 Tail aaya dost!"
+            low in listOf("pasa phenko", "dice") ->
+                return "🎲 Pasa: ${(1..6).random()} aaya!"
+            low == "random number" -> return "🎲 Number: ${(1..100).random()}"
+            low.contains("joke") || low.contains("chutkula") -> return listOf(
+                "😂 Teacher: Homework kahan hai? Student: Sir, wo to phone me tha, battery khatm ho gayi!",
+                "😂 Doctor: Aaram karo. Patient: Doctor sahab, aaram to main roz karta hu, kaam kab karu?",
+                "😂 Pappu: Mummy, aaj school me sabne mujhe genius kaha! Mummy: Kyun? Pappu: Kyunki maine bell bajne se pehle hi bag pack kar liya tha!"
+            ).random()
+            low.contains("motivation") -> return listOf(
+                "🔥 Dost, chhota step roz — yahi badi jeet hai. Aaj ka ek kaam abhi shuru karo.",
+                "🔥 Mushkil hai isliye to maza hai. Ruko mat, dheere hi sahi, badhte raho.",
+                "🔥 Tum phone se app bana rahe ho — yehi sabse badi motivation hai."
+            ).random()
+            low.contains("shayari") -> return listOf(
+                "🌙 Raat bhar jaag kar humne khud ko banaya hai, subah ki roshni ne bas pehchana hai.",
+                "🌙 Manzil unhi ko milti hai jinke sapno me jaan hoti hai, pankh se kuch nahi hota, hauslon se udaan hoti hai."
+            ).random()
+        }
+        Regex("^1 se (\\d+) tak number$").matchEntire(low)?.let { m ->
+            val n = m.groupValues[1].toInt().coerceIn(2, 100000)
+            return "🎲 Number: ${(1..n).random()}"
+        }
+        // --- voice speed ---
+        if (low == "awaaz tez bolo") {
+            speechRate = (speechRate + 0.15f).coerceAtMost(1.6f)
+            tts?.setSpeechRate(speechRate); return "🗣️ Bolne ki speed tez ki"
+        }
+        if (low == "awaaz dheere bolo") {
+            speechRate = (speechRate - 0.15f).coerceAtLeast(0.6f)
+            tts?.setSpeechRate(speechRate); return "🗣️ Bolne ki speed dheere ki"
+        }
+        return null
+    }
+
     // Voice Hindi aksar Devanagari me aati hai ("यूट्यूब खोलो") — pehle Hinglish banao.
     private fun hinglish(s: String): String {
         var out = s
@@ -528,11 +933,16 @@ class MuseDiveService : AccessibilityService() {
     fun runCommand(rawIn: String, result: (String) -> Unit) {
         val cmd = hinglish(rawIn).trim(); if (cmd.isEmpty()) return
         history.add(cmd); if (history.size > 30) history.removeAt(0)
+        if (cmd.lowercase() !in listOf("phir se karo","repeat karo","repeat")) lastCommand = cmd
         if (stopped) { result("⏸ STOP laga hai — CHALU dabao."); return }
+        if(usageStart==0L) usageStart=System.currentTimeMillis()
+        if(planMode && !cmd.lowercase().contains("plan mode off") && !cmd.lowercase().startsWith("haan karo") && !cmd.lowercase().startsWith("ha karo")){
+            result("📋 Plan: 1) Screen inspect 2) '$cmd' ke steps 3) Safety check 4) Verify. Karne ke liye bolo: haan karo $cmd");return}
+        val effective=if(cmd.lowercase().startsWith("haan karo "))cmd.drop(10).trim() else if(cmd.lowercase().startsWith("ha karo "))cmd.drop(8).trim() else cmd
         // Multi-step: "youtube kholo phir search dabao" — ek-ek karke, har ek safety se.
-        val parts = cmd.split(Regex("\\s+(phir|then)\\s+|;"))
+        val parts = effective.split(Regex("\\s+(phir|then)\\s+|;"))
             .map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.size <= 1) runSingle(cmd, result)
+        if (parts.size <= 1) runSingle(effective, result)
         else parts.forEachIndexed { i, p ->
             main.postDelayed({ if (!stopped) runSingle(p, result) }, i * 1600L) }
     }
@@ -558,13 +968,15 @@ class MuseDiveService : AccessibilityService() {
             low.contains("tarikh") || low.startsWith("awaaz") || low == "chup" ||
             low in listOf("mic", "suno", "bolo", "voice") || low.contains("padho") ||
             low.contains("volume") || low.contains("mute") || low.contains("gana") ||
-            low.contains("torch") || low.startsWith("ai ") || low.startsWith("chutku ") || low == "history" || low.endsWith("dhundo") || low.startsWith("find ")
+            low.contains("torch") || low.startsWith("ai ") || low.startsWith("chutku ") || low.contains("storage") || low.contains("ram") || low.contains("phone info") || low.contains("device info") || low.contains("android version") || low.contains("screen size") || low.contains("kaun sa app") || low.contains("current app") || low.contains("internet hai") || low.contains("network check") || low.contains("hisaab") || low.contains("calculate") || low.contains("kitna hota") || low.contains("joke") || low.contains("chutkula") || low.contains("shayari") || low.contains("motivation") || low.contains("sikka") || low.contains("coin") || low.contains("pasa") || low.contains("dice") || low.contains("random") || low.contains("kaun ho") || low.contains("tumhara naam") || low in listOf("hello","hi","shukriya","thanks","bye dost","bye") || low.contains(" mile me") || low.contains(" km me") || low.contains("rupee me") || low.contains("minute me") || low.contains("gram me") || low.contains("charging hai") || low.contains("aaj ka din") || low.contains("history saaf") || low == "history" || low.endsWith("dhundo") || low.startsWith("find ")
         if (!keepPanel) closePanel()
         val reopen = Regex("^(tap |type |likho |scroll|swipe|neeche|upar|long press|double tap)")
             .containsMatchIn(low) || low.endsWith(" dabao") || low.contains("click karo")
+        val extra = executeExtra(cmd, low, result)
+        if (extra != null) { result(extra); return }
         val msg: String = when {
             low.startsWith("help") || low == "madad" || low == "commands" -> {
-                panelText?.text = helpText(); "❓ Saare commands neeche list me hain" }
+                panelText?.text = helpText(low.removePrefix("help").trim()); "❓ ${CommandCatalog.total} commands neeche list me hain" }
             low.startsWith("apps") || low.contains("app list") || low.contains("saari apps") -> {
                 panelText?.text = appsText(); "📱 Saari apps neeche list me hain" }
             low in listOf("mic", "suno", "bolo", "voice", "voice command") -> {
@@ -749,6 +1161,19 @@ class MuseDiveService : AccessibilityService() {
                 var u = cmd.substringAfter(" ").trim()
                 if (!u.startsWith("http")) u = "https://$u"
                 openIntent(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "🌐 Khola: $u") }
+            low.contains("speed slow")||low.contains("deliberate")->{actionSpeed=0;"🐢 Speed Deliberate"}
+            low.contains("speed fast")||low.contains("speed tez")->{actionSpeed=2;"⚡ Speed Fast"}
+            low.contains("speed normal")||low.contains("balanced")->{actionSpeed=1;"⚖ Speed Balanced"}
+            low.contains("plan mode on")->{planMode=true;"📋 Plan mode ON - pehle plan, phir haan par action"}
+            low.contains("plan mode off")->{planMode=false;"📋 Plan mode OFF"}
+            low.startsWith("custom rules:")||low.startsWith("mere rules:")->{customRules=cmd.substringAfter(":").trim();getSharedPreferences("musedive",MODE_PRIVATE).edit().putString("rules",customRules).apply();"📌 Rules save: $customRules"}
+            low.contains("rules dikhao")->{val r=getSharedPreferences("musedive",MODE_PRIVATE).getString("rules","")?:"";if(r.isEmpty())"📌 Rules nahi hain. Bolo: custom rules: pehle poochho" else "📌 Rules: $r"}
+            low=="usage"||low.contains("kitna use")->{val mins=if(usageStart==0L)0 else (System.currentTimeMillis()-usageStart)/60000;"⏱ Session usage lagbhag $mins minute. Local commands free, AI key ka kharcha provider par."}
+            low.contains("overlay saaf")||low.contains("pointer hatao")||low.contains("note hatao")->{clearOverlay();"🧹 Overlay saaf"}
+            low.startsWith("note likho ")||low.startsWith("note ")->{showNote(cmd.substringAfter(" ").trim());"📝 Note screen par"}
+            low.startsWith("pointer dikhao ")||low.startsWith("circle karo ")||low.startsWith("highlight karo ")->{val q=cmd.substringAfter("karo ").substringAfter("dikhao ").trim();val hit=snapshotItems().second.firstOrNull{it.label.contains(q,true)};if(hit==null)"❌ $q nahi mila" else {showPointer(hit.x,hit.y,hit.label);"👉 Pointer: ${hit.label}"}}
+            low.contains("verify karo")||low.contains("check karo ho gaya")->{val lines=snapshotText();panelText?.text=lines.joinToString("\n");"✅ Verify: ab screen ${currentPackage()} par hai, list panel me"}
+            low.contains("screen me kya hai")||low.contains("screenshot samjhao")->{aiChat("Screen par ye hai: "+snapshotText().joinToString("\n").take(2500)+"\nSimple Hinglish me samjhao kya hai aur agla step kya ho sakta hai.",result);"🧠 Screen samjha raha hu"}
             else -> {
                 // Sirf app ka naam bola to bhi kholo: "youtube", "insta", "termux"
                 val hit = if (low.split(" ").size <= 3) matchApp(cmd) else null
@@ -759,6 +1184,10 @@ class MuseDiveService : AccessibilityService() {
         result(msg)
         if (reopen) main.postDelayed({ if (panel == null && !stopped) togglePanel() }, 900)
     }
+    private fun clearOverlay(){overlayView?.let{runCatching{wm?.removeView(it)}};overlayView=null;pointerView?.let{runCatching{wm?.removeView(it)}};pointerView=null}
+    private fun showNote(text:String){clearOverlay();val w=getSystemService(WINDOW_SERVICE) as WindowManager;wm=w;val tv=TextView(this).apply{this.text="📝 "+text;setTextColor(Color.WHITE);textSize=16f;setPadding(dp(14),dp(10),dp(14),dp(10));background=glass(18,Color.argb(220,10,20,40),Color.rgb(0,229,255))};val lp=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=dp(70)};w.addView(tv,lp);overlayView=tv;main.postDelayed({clearOverlay()},8000)}
+    private fun showPointer(x:Int,y:Int,label:String){clearOverlay();val w=getSystemService(WINDOW_SERVICE) as WindowManager;wm=w;val v=View(this).apply{background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setStroke(dp(4),Color.rgb(255,60,60));setColor(Color.TRANSPARENT)}};val size=dp(90);val lp=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;this.x=x-size/2;this.y=y-size/2};w.addView(v,lp);pointerView=v;showNoteKeep(label);main.postDelayed({clearOverlay()},6000)}
+    private fun showNoteKeep(text:String){val w=getSystemService(WINDOW_SERVICE) as WindowManager;val tv=TextView(this).apply{this.text="👉 "+text;setTextColor(Color.WHITE);textSize=15f;setPadding(dp(12),dp(8),dp(12),dp(8));background=glass(16,Color.argb(220,40,0,0),Color.rgb(255,60,60))};val lp=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=dp(70)};w.addView(tv,lp);overlayView=tv}
     private fun setTorch(on: Boolean): String = try {
         val cm = getSystemService(CAMERA_SERVICE) as android.hardware.camera2.CameraManager
         val id = cm.cameraIdList.firstOrNull {
@@ -828,11 +1257,11 @@ class MuseDiveService : AccessibilityService() {
         val w = wm ?: return
         panel?.let { runCatching { w.removeView(it) }; panel = null; panelText = null; return }
         val status = TextView(this).apply {
-            text = if (stopped) "◉ V9 · STOP — CHALU dabao" else "◉ V9 · Online — likho ya 🎤 bolo"
+            text = if (stopped) "◉ V11 · STOP — CHALU dabao" else "◉ V11 · Online — likho ya 🎤 bolo"
             setTextColor(Color.rgb(0, 229, 255)); textSize = 13f; setPadding(dp(16), dp(8), dp(16), 0)
         }
         val title = TextView(this).apply {
-            text = "M U S E D I V E  ·  V9"; setTextColor(Color.WHITE); textSize = 18f
+            text = "M U S E D I V E  ·  V11"; setTextColor(Color.WHITE); textSize = 18f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.25f; setPadding(dp(16), dp(14), dp(16), 0)
         }

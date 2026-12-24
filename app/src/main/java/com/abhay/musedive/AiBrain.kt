@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** V9 optional AI brain: OpenAI-compatible (OpenAI/OpenRouter/nabh). Key sirf phone ke private prefs me. */
+/** V11 optional AI brain: OpenAI-compatible (OpenAI/OpenRouter/nabh). Key sirf phone ke private prefs me. */
 object AiBrain {
     fun prefs(c: Context) = c.getSharedPreferences("musedive_ai", Context.MODE_PRIVATE)
     fun hasKey(c: Context) = prefs(c).getString("key", "").orEmpty().isNotBlank()

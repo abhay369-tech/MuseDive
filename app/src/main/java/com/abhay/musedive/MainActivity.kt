@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "PHASE 3 · SKYDIVE CORE · V9"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
+            text = "PHASE 3 · SKYDIVE CORE · V11"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
             letterSpacing = 0.35f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
-        // V9 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
+        // V11 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
         root.addView(TextView(this).apply {
             text = "🧠 AI BRAIN (optional, Skydive-style)"; textSize = 15f
             setTextColor(Color.rgb(0, 229, 255)); setPadding(dp(6), dp(14), dp(6), dp(6))
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "V9 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
+            text = "V11 me 300+ commands hain dost! Orb panel me \"help\" likho — saari list category-wise milegi.\n\nV11 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

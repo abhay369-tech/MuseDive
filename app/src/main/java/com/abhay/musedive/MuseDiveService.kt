@@ -1106,7 +1106,7 @@ class MuseDiveService : AccessibilityService() {
             "sim settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
             "default apps settings" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
             "backup settings" to Settings.ACTION_PRIVACY_SETTINGS,
-            "system update" to Settings.ACTION_SYSTEM_UPDATE_SETTINGS,
+            "system update" to "android.settings.SYSTEM_UPDATE_SETTINGS",
             "do not disturb settings" to Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
             "nfc settings" to Settings.ACTION_NFC_SETTINGS,
             "vpn settings" to Settings.ACTION_VPN_SETTINGS

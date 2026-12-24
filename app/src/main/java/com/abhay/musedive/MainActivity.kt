@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "PHASE 2 · ACTION CORE · V7"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
+            text = "PHASE 2 · ACTION CORE · V8"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
             letterSpacing = 0.35f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
@@ -58,8 +58,12 @@ class MainActivity : Activity() {
                 svc == null -> output.text = "Pehle Accessibility me MuseDive ON karo."
                 svc.isBubbleShown() -> svc.hideBubble()
                 else -> { MuseDiveService.stopped = false; svc.showBubble()
-                    output.text = "Orb aa gaya ◉ — dusri app kholo, orb dabao, command likho:\nopen youtube · tap Search · scroll down · back" }
+                    output.text = "Orb aa gaya ◉ — dusri app kholo, orb dabao, command likho:\nyoutube kholo · 🎤 bolo · tap Search · scroll down · help" }
             }; refresh()
+        }
+        btn("🎤  Mic Permission (Hindi voice ke liye)") {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+            output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n\"YouTube kholo\" · \"gana roko\" · \"alarm 7 baje\""
         }
         btn("⚙  Accessibility Settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("🔋  Battery Unrestricted (Vivo)") {
@@ -70,7 +74,7 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "Commands: open <app> · tap <naam/number> · type <text>\nscroll down/up · back · home · torch\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay par CONFIRM popup."
+            text = "V8 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

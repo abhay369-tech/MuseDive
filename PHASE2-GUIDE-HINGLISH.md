@@ -1,30 +1,52 @@
-# MuseDive Phase 2 V6 — 3 bug fix (24 Dec 2026)
+# MuseDive V8 — zyada apps, zyada commands, Hindi voice (24 Dec 2026)
 
-## Kya atka tha (screenshots se)
-1. **"App khul nahi sakta"** — Android 11+ package-visibility: manifest me
-   `<queries>` nahi tha, isliye YouTube jaisi apps dikhti hi nahi thi.
-   V6 me queries + fallback launch intent joda.
-2. **Panel khud ko padh raha tha (loop)** — panel focus leta hai, to
-   "active window" apna hi panel ban jata tha; list me panel ke andar
-   panel ghusta ja raha tha. V6 me apni package hamesha chhod kar
-   peeche wali asli app padhta hai.
-3. **STOP laga / scroll panel par hi** — orb dabate hi ab CHALU apne aap
-   (orb dabana hi tumhari haan hai). Scroll/tap/open se pehle panel band
-   hota hai, action asli screen par padta hai; tap/type/scroll ke baad
-   panel nayi screen ke saath wapas khulta hai.
+## Shikayat thi: "bas open youtube, instagram, thode se apps"
+V8 me ye sab joda:
+
+### 1. Koi bhi app kholo
+- Saari installed apps naam se: `youtube` · `insta kholo` · `termux kholo` ·
+  sirf naam bolo to bhi khulega. Hindi naam bhi: yutub, ghadi (clock),
+  hisab (calculator), naksha (maps), tasveer (gallery).
+- `apps` likho/bolo — phone ki saari apps ki list panel me.
+- `help` — saare commands ki list panel me.
+
+### 2. Hindi voice
+- Panel me **Bolo** chip: Hindi me bolo — "YouTube kholo", "gana roko",
+  "alarm 7 baje". Devanagari me aaye to bhi samjhega.
+- Jawab awaaz me bhi bolega (Hindi TTS). `awaaz band` / `awaaz chalu`.
+- Pehli baar: MuseDive app kholo -> **Mic Permission** button -> Allow.
+  Mic sirf tab sunta hai jab tum Bolo dabao. INTERNET permission ab bhi nahi
+  (voice phone ke speech engine se hoti hai).
+
+### 3. Naye commands
+- Tap: `Search dabao` · `long press X` · `double tap X` · `tap 5`
+- Type: `likho ...` · `saaf karo` · `chipkao` (paste)
+- Scroll/swipe: neeche/upar · swipe left/right
+- System: screenshot · lock karo · quick settings · notifications
+- Volume/gana: volume badhao/kam · mute · gana chalao/roko/agla/pichla
+- Alarm/timer: `alarm 7 baje` · `alarm 7:30 sham` · `timer 5 minute`
+- Search: `google par ...` · `youtube par ... search karo` ·
+  `maps par ...` · `play store par ...`
+- `call <number>` — pehle CONFIRM, phir dialer (seedha call nahi)
+- Settings: wifi/bluetooth/display/sound settings kholo
+- Poocho: `time kya hai` · `date` · `battery kitni hai` · `screen padho`
+- `X dhundo` — screen par cheez dhundh kar number batayega
+- Multi-step: `youtube kholo phir search dabao`
+
+### 4. APK naam me V8
+- GitHub artifact: **MuseDive-V8**, andar file **MuseDive-V8.apk**.
+- Phone par app ka naam bhi **MuseDive V8**, panel me bada V8.
+  V8 na dikhe to purana APK hai.
 
 ## Test
-1. V6 APK install karo (purane par update), Accessibility OFF -> ON.
-2. App -> ORB DIKHAO -> orb dabao -> **YouTube chip** dabao: YouTube khulna chahiye.
-3. YouTube par orb dabao: list me YouTube ke buttons dikhne chahiye, panel ke nahi.
-4. `scroll down` RUN: panel band hokar YouTube scroll hoga, phir panel wapas.
-5. `tap Search` try karo. STOP dabane par sab band, orb dabane par phir CHALU.
+1. MuseDive-V8.apk install (purane par update), Accessibility OFF -> ON.
+2. App -> Mic Permission Allow -> ORB DIKHAO -> orb dabao.
+3. `apps` likho: saari apps list aani chahiye. Koi ek naam likh kar kholo.
+4. Bolo chip dabakar bolo: "YouTube kholo".
+5. `help`, `battery kitni hai`, `alarm 7 baje`, `screenshot` try karo.
 
 ## Safety wahi
-Bank/UPI/WhatsApp blocked, send/delete/pay par CONFIRM, INTERNET permission nahi.
-APK yahan compile nahi hua (SDK nahi) — GitHub Actions par banega, vivo test tumhara.
-
-## V7 test (24 Dec)
-- App kholo: upar **V7** bada dikhna chahiye. Panel me bhi "MUSEDIVE · V7".
-- V7 na dikhe to purana APK install hai — naya download karke upar install karo, Accessibility OFF→ON.
-- YouTube chip dabao. Khule to fix pakka. Na khule to error me "V7 App nahi khula" ke baad wali line screenshot bhejo.
+Bank/UPI/WhatsApp blocked (apps list me band nishan), send/delete/pay/call
+par CONFIRM popup, OTP/PIN/password BLOCK, INTERNET permission nahi.
+APK yahan compile nahi hua (Java/Android SDK nahi) — GitHub Actions par
+banega, vivo par pehla test tumhara.

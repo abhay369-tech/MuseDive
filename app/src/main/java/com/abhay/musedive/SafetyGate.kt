@@ -38,7 +38,7 @@ object SafetyGate {
     private val confirmRegex = wordRegex(listOf(
         "send", "bhejo", "delete", "hatao", "pay", "payment", "install",
         "uninstall", "allow", "permit", "confirm", "order", "buy",
-        "transfer", "withdraw"))
+        "transfer", "withdraw", "call"))
     private val blockRegex = wordRegex(listOf(
         "otp", "pin", "password", "cvv", "upi pin", "mpin", "passcode"))
 

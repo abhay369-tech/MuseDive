@@ -5,6 +5,10 @@
          se aata hai, SYSTEM_ALERT_WINDOW permission nahi chahiye.
          Battery button ke liye sirf ye ek permission: -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- V8: Hindi voice command ke liye mic. Sirf jab tum mic dabao tab sunta hai. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- V8: alarm/timer command ke liye. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- V7 FIX: <queries> ke baad bhi vivo par app nahi khula. Ye permission
          saari installed apps dikhati hai taaki koi bhi app khul sake.
          (Play Store par ye restricted hai, hum side-load karte hain.) -->
@@ -22,6 +26,9 @@
         <package android:name="com.android.settings" />
         <package android:name="com.instagram.android" />
         <package android:name="org.telegram.messenger" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
     <application
         android:label="@string/app_name"

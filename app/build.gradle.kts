@@ -9,8 +9,8 @@ android {
         applicationId = "com.abhay.musedive"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.12-phase4-v12"
+        versionCode = 13
+        versionName = "0.13-phase5-v13"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

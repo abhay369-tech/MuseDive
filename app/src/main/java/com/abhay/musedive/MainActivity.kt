@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "◉ V12 · SKYDIVE SESSION ◉"; textSize = 20f; setTextColor(Color.rgb(0, 229, 255))
+            text = "◉ V13 · SKYDIVE PROCESS ◉"; textSize = 20f; setTextColor(Color.rgb(0, 229, 255))
             textSize = 20f; letterSpacing = 0.2f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
@@ -61,21 +61,21 @@ class MainActivity : Activity() {
                     output.text = "Orb aa gaya ◉ — dusri app kholo, orb dabao, command likho:\nyoutube kholo · 🎤 bolo · tap Search · scroll down · help" }
             }; refresh()
         }
-        // V12: app khulte hi mic permission maango — voice hi sabse pehle.
+        // V13: app khulte hi mic permission maango — voice hi sabse pehle.
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-        btn("🎙  VOICE SESSION CHALU (lagatar sunega)", true) {
+        btn("🎙  VOICE SESSION CHALU (mic lagatar, beep nahi)", true) {
             val svc = MuseDiveService.instance
-            if (svc == null) output.text = "Pehle Accessibility me MuseDive V12 ON karo, phir yahan aao."
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V13 ON karo, phir yahan aao."
             else { MuseDiveService.stopped = false; svc.showBubble()
                 svc.startVoiceSession { msg -> runOnUiThread { output.text = msg } }
-                output.text = "🎙 Session chalu! Ab step by step bolo:\n\"youtube kholo\" phir \"scroll down\" phir \"volume badhao\"\nBand karne ko bolo: \"session band karo\"" }
+                output.text = "🎙 Session chalu! Mic lagatar khula hai, beep nahi aayegi. Upar level meter hilega jab bologe.\nStep by step bolo: \"youtube kholo\" phir \"scroll down\"\nBand: \"session band karo\" · Mode: \"dekho mode\" / \"madad mode\" / \"khud karo mode\"" }
             refresh()
         }
         btn("🧪  MIC TEST (suna hua dikhega)") {
             val svc = MuseDiveService.instance
-            if (svc == null) output.text = "Pehle Accessibility me MuseDive V12 ON karo."
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V13 ON karo."
             else svc.startMicTest { msg -> runOnUiThread { output.text = msg } }
         }
         btn("🎤  Mic Permission (Hindi voice ke liye)") {
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
-        // V12 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
+        // V13 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
         root.addView(TextView(this).apply {
             text = "🧠 AI BRAIN — Skydive-same (free key app me dalo)"; textSize = 15f
             setTextColor(Color.rgb(0, 229, 255)); setPadding(dp(6), dp(14), dp(6), dp(6))
@@ -126,18 +126,18 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = """◉ V12 SKYDIVE SESSION
+            text = "◉ V13 SKYDIVE PROCESS
 
 1) Accessibility ON karo  2) 🎙 VOICE SESSION dabao  3) Step by step bolo, main karta rahunga.
 
-Bolo: "youtube kholo" · "kholo youtube" (ulta bhi chalega) · "यूट्यूब खोलो"
-"ai youtube me lofi search karo" (AI screen dekh kar karega, free key chahiye)
-"ruk jao" = kaam roko · "session band karo" = sunna band
+Bolo: \"youtube kholo\" · \"kholo youtube\" (ulta bhi chalega) · \"यूट्यूब खोलो\"
+\"ai youtube me lofi search karo\" (AI screen dekh kar karega, free key chahiye)
+\"ruk jao\" = kaam roko · \"session band karo\" = sunna band
 
-Voice na sune to 🧪 MIC TEST dabao — suna hua aur asli error yahi dikhega.
-Purane 318 commands bhi hain: orb panel me "help" bolo.
+V13 mic fix: beep-beep restart loop band. Mic ek baar khulta hai, lagatar sunta hai, level meter dikhta hai. Lagatar sunne ke liye free Gemini key chahiye; bina key ek baar push-to-talk chalega.
+Purane saare commands bhi hain: orb panel me \"help\" bolo.
 
-Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM, OTP/PIN/password BLOCK."""
+Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM, OTP/PIN/password BLOCK."
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

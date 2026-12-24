@@ -1,0 +1,23 @@
+name: Extract V12b
+on:
+  push:
+    paths: ['.github/workflows/extract-v12b.yml']
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract V12 zip to root
+        run: |
+          unzip -o musedive-phase4-v12.zip
+          if [ -d musedive-phase4-v12 ]; then cp -r musedive-phase4-v12/. .; rm -rf musedive-phase4-v12; fi
+          rm -f musedive-phase4-v12.zip
+          git checkout -- .github
+          git clean -fd .github
+          git config user.name github-actions[bot]
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -m "V12 extracted" || echo "no changes"
+          git push

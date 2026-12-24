@@ -80,3 +80,11 @@ haath (tap) nahi joda — pehle aankh test pass ho.
 
 Build error aaye to poora error screenshot bhejna. Ye code abhi asal vivo
 par test nahi hua — pehla test tumhare phone par hoga.
+
+## V4 (24 Dec 2026) — Bubble tap fix
+Video me dikha: bubble tap karne par panel nahi khulta tha, bubble drag ho jata tha.
+Wajah: tap/drag threshold sirf 24px tha. V4 me system touch-slop use hota hai,
+panel me Refresh / Copy / Close button bhi hain, aur settings.gradle.kts ka
+include(":app") fix bhi zip me hi hai (GitHub build seedha chalega).
+Test: bubble ko bina ghisaye halka tap karo — panel khulna chahiye;
+ghisakar chhodo to sirf jagah badlegi, panel nahi khulega.

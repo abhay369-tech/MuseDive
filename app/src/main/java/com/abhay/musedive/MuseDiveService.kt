@@ -7,11 +7,13 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
@@ -41,7 +43,7 @@ class MuseDiveService : AccessibilityService() {
 
     private var windowManager: WindowManager? = null
     private var bubble: Button? = null
-    private var panel: ScrollView? = null
+    private var panel: LinearLayout? = null
 
     override fun onServiceConnected() {
         instance = this
@@ -178,26 +180,41 @@ class MuseDiveService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 240 }
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
-        btn.setOnTouchListener { _, e ->
-            when (e.action) {
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
+        var downTime = 0L; var moved = false
+        // V4 BUG FIX: pehle threshold sirf 24 raw px tha (~9dp) — aam tap
+        // me ungli itna hil hi jati hai, isliye tap "drag" samjha jata tha
+        // aur panel khulta hi nahi tha (video me yahi dikha). Ab system
+        // touch-slop (dp-based) use hota hai, aur drag shuru hone se pehle
+        // bubble hilta bhi nahi.
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        btn.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY
+                    downX = e.rawX; downY = e.rawY; downTime = e.eventTime
                     startX = params.x; startY = params.y; moved = false; true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (downX - e.rawX).toInt(); val dy = (e.rawY - downY).toInt()
-                    if (abs(dx) + abs(dy) > 24) moved = true
-                    params.x = startX + dx; params.y = startY + dy
-                    wm.updateViewLayout(btn, params); true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel()
+                    if (!moved && abs(dx) + abs(dy) > slop * 2) moved = true
+                    if (moved) {
+                        params.x = startX + dx; params.y = startY + dy
+                        runCatching { wm.updateViewLayout(btn, params) }
+                    }
                     true
                 }
+                MotionEvent.ACTION_UP -> {
+                    val dist = abs(e.rawX - downX) + abs(e.rawY - downY)
+                    if (!moved && dist <= slop * 2 && e.eventTime - downTime < 600) {
+                        v.performClick(); togglePanel()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> { moved = false; true }
                 else -> false
             }
         }
+        btn.setOnClickListener { /* tap upar touch listener me handle hota hai */ }
         wm.addView(btn, params)
         bubble = btn
     }
@@ -213,16 +230,42 @@ class MuseDiveService : AccessibilityService() {
     private fun togglePanel() {
         val wm = windowManager ?: return
         panel?.let { runCatching { wm.removeView(it) }; panel = null; return }
-        val lines = snapshotText()
+        val lines = runCatching { snapshotText() }
+            .getOrElse { listOf("⚠️ Screen padhne me error: ${it.message}") }
         val tv = TextView(this).apply {
             text = lines.joinToString("\n")
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(235, 15, 15, 15))
-            setPadding(32, 32, 32, 32)
-            textSize = 14f
-            setOnClickListener { togglePanel() } // panel dabao = band
+            setTextColor(Color.WHITE); textSize = 14f
+            setPadding(32, 16, 32, 32)
         }
-        val scroll = ScrollView(this).apply { addView(tv) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(this@MuseDiveService).apply {
+                text = "↻ Refresh"
+                setOnClickListener {
+                    tv.text = runCatching { snapshotText() }
+                        .getOrElse { listOf("⚠️ Error: ${it.message}") }
+                        .joinToString("\n")
+                }
+            })
+            addView(Button(this@MuseDiveService).apply {
+                text = "📋 Copy"
+                setOnClickListener {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("MuseDive", tv.text))
+                    text = "✓ Copied"
+                }
+            })
+            addView(Button(this@MuseDiveService).apply {
+                text = "✖ Close"
+                setOnClickListener { togglePanel() }
+            })
+        }
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(235, 15, 15, 15))
+            addView(header)
+            addView(ScrollView(this@MuseDiveService).apply { addView(tv) })
+        }
         val params = WindowManager.LayoutParams(
             (resources.displayMetrics.widthPixels * 0.92).toInt(),
             (resources.displayMetrics.heightPixels * 0.6).toInt(),
@@ -230,7 +273,6 @@ class MuseDiveService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
-        wm.addView(scroll, params)
-        panel = scroll
+        runCatching { wm.addView(rootLayout, params); panel = rootLayout }
     }
 }

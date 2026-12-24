@@ -1,0 +1,24 @@
+name: Extract V11 code
+on:
+  push:
+    paths:
+      - '.github/workflows/extract-v11d.yml'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract zip
+        run: |
+          unzip -o musedive-phase3-v11.zip
+          if [ -d musedive-phase3-v11 ]; then cp -r musedive-phase3-v11/. .; rm -rf musedive-phase3-v11; fi
+          rm -f musedive-phase3-v11.zip
+          git checkout -- .github
+          git clean -fd .github
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "V11 extracted"
+          git push

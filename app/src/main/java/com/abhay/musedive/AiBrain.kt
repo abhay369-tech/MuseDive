@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * V13 AI brain — Skydive-same loop ka dimag.
+ * V14 AI-FIRST brain — har baat seedha yahan, fixed command baad me.
  * OpenAI-compatible providers: Gemini (free tier), OpenRouter (free models),
  * OpenAI, nabh. Key SIRF phone ke private prefs me rehti hai — chat me kabhi nahi.
  * Screenshot (JPEG base64) sirf tab jata hai jab user AI kaam bole,
@@ -17,7 +17,7 @@ import java.net.URL
 object AiBrain {
     // Free preset 1: Google AI Studio ki free Gemini key.
     const val GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-    const val GEMINI_MODEL = "gemini-2.5-flash"
+    const val GEMINI_MODEL = "gemini-2.5-flash-lite" // V14: sabse fast free model
     // Free preset 2: OpenRouter free router (free vision model khud chunta hai).
     const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
     const val OPENROUTER_MODEL = "openrouter/free"
@@ -62,28 +62,50 @@ object AiBrain {
     }
 
     /**
-     * V13: awaaz (WAV) seedha AI ko — transcription + intent EK saath.
-     * Jawab JSON: {"heard":"...","command":"youtube kholo"}
-     * Gemini free key par native audio API, baaki par OpenAI-style input_audio.
+     * V14 AI-FIRST: boli hui baat + screen screenshot + accessibility list
+     * EK saath AI dimaag ko. Fixed command me badalna band — user kuch bhi
+     * bole, AI uska matlab (goal) khud samjhe, jaise chutku samajhta hai.
+     * Jawab JSON: {"heard":"jo suna","goal":"kya karna hai, apne shabdon me",
+     *              "reply":"sirf baat-cheet ho to chhota Hinglish jawab, warna khaali"}
+     * Gemini free key par native audio+image API, baaki par OpenAI-style.
+     * Blocked app par screenshot/list null bhejte hain — screen kabhi nahi jati.
      * Blocking call — background thread se chalao.
      */
-    fun askAudio(c: Context, wav: ByteArray): String {
+    fun askAudioScreen(c: Context, wav: ByteArray, screenText: String?, jpeg: ByteArray?,
+                       mode: String, recent: String): String {
         val key = prefs(c).getString("key", "").orEmpty()
         if (key.isBlank()) throw IllegalStateException("AI key nahi hai")
-        val prompt = "Ye Hindi/Hinglish/English voice command hai, Android phone ke liye. " +
-            "SIRF JSON do, kuch aur nahi: {\"heard\":\"jo suna wo\",\"command\":\"Hinglish command jaise youtube kholo / scroll down / volume badhao / ai youtube me lofi search karo\"}. " +
-            "Agar baat-cheet hai, command nahi, to command me \"chutku <baat>\" likho. " +
-            "Session band karne ko kaha ho to command \"session band karo\" rakho."
+        val prompt = "Tum MuseDive ho, Abhay ke phone ka AI agent, Skydive jaisa. " +
+            "User ne kuch bola hai (audio), saath me uski phone screen ka screenshot aur screen list hai. " +
+            "User fixed command nahi dega — wo kuch bhi, kisi bhi bhasha me (Hindi, English, Hinglish, Urdu, Bengali, koi bhi), tedha-medha, aadha-adhura bol sakta hai. Tum matlab samjho, bhasha par mat atko. Goal hamesha saaf Hinglish me likho. " +
+            "SIRF JSON do, kuch aur nahi: " +
+            "{\"heard\":\"jo suna wo, saaf shabdon me\"," +
+            "\"goal\":\"phone par kya karna hai, poora kaam apne shabdon me; sirf baat-cheet/sawal ho to khaali\"," +
+            "\"reply\":\"sirf baat-cheet ho to EK chhota Hinglish vakya jawab; kaam ho to khaali\"}. " +
+            "Mode: $mode (dekho=sirf samjhao, madad=poochh kar karo, khud=khud karo). " +
+            "Pichli baatein: $recent. " +
+            "Session/sunna band karne ko kaha ho to goal me exactly 'session band karo' likho. " +
+            "Rukne ko kaha ho to goal me exactly 'ruk jao' likho. " +
+            "Bank/UPI/WhatsApp/password/OTP wala kaam goal me mat rakho, reply me mana karo." +
+            if (screenText.isNullOrBlank()) " Screen blocked hai, screen nahi bheji gayi."
+            else "\nScreen list:\n" + screenText.take(3000)
         val b64 = Base64.encodeToString(wav, Base64.NO_WRAP)
+        val img64 = jpeg?.takeIf { it.isNotEmpty() }
+            ?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
         return if (endpoint(c).contains("generativelanguage")) {
+            val parts = JSONArray()
+                .put(JSONObject().put("text", prompt))
+                .put(JSONObject().put("inline_data", JSONObject()
+                    .put("mime_type", "audio/wav").put("data", b64)))
+            if (img64 != null) parts.put(JSONObject().put("inline_data", JSONObject()
+                .put("mime_type", "image/jpeg").put("data", img64)))
             val body = JSONObject().put("contents", JSONArray().put(JSONObject()
-                .put("parts", JSONArray()
-                    .put(JSONObject().put("text", prompt))
-                    .put(JSONObject().put("inline_data", JSONObject()
-                        .put("mime_type", "audio/wav").put("data", b64))))))
-                .put("generationConfig", JSONObject().put("temperature", 0.1))
+                .put("parts", parts)))
+                .put("generationConfig", JSONObject().put("temperature", 0.2)
+                .put("thinkingConfig", JSONObject().put("thinkingBudget", 0))) // sochne me time band, turant jawab
+            fun attempt(m: String): String {
             val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-                model(c).ifBlank { GEMINI_MODEL } + ":generateContent"
+                m + ":generateContent"
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 60000
             conn.doOutput = true
@@ -94,15 +116,33 @@ object AiBrain {
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("AI audio error $code: ${text.take(160)}")
-            JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+            return JSONObject(text).getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
                 .optString("text").trim()
+            }
+            val chosen = model(c).ifBlank { GEMINI_MODEL }
+            try { attempt(chosen) }
+            catch (e: Exception) {
+                // Fast model audio na le to bada model, kaam rukna nahi chahiye.
+                if (chosen.contains("lite")) attempt("gemini-2.5-flash") else throw e
+            }
         } else {
             val parts = JSONArray()
                 .put(JSONObject().put("type", "text").put("text", prompt))
                 .put(JSONObject().put("type", "input_audio").put("input_audio",
                     JSONObject().put("data", b64).put("format", "wav")))
-            call(c, "Tum voice command samajhne wale ho. Sirf JSON do.", parts)
+            if (img64 != null) parts.put(JSONObject().put("type", "image_url")
+                .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$img64")))
+            try { call(c, "Tum phone agent ho. Sirf JSON do.", parts) }
+            catch (e: Exception) {
+                // Kuch provider audio+image ek saath nahi lete — bina image phir try.
+                if (img64 == null) throw e
+                val p2 = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", prompt))
+                    .put(JSONObject().put("type", "input_audio").put("input_audio",
+                        JSONObject().put("data", b64).put("format", "wav")))
+                call(c, "Tum phone agent ho. Sirf JSON do.", p2)
+            }
         }
     }
 

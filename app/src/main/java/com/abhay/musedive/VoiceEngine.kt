@@ -10,7 +10,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.sqrt
 
 /**
- * V13 ASLI continuous mic — V12 ki beep-beep restart loop ka ilaaj.
+ * V14 ASLI continuous mic — V12 ki beep-beep restart loop ka ilaaj.
  *
  * SpeechRecognizer baar-baar start/stop hota tha: har start par beep,
  * beep ke beech awaaz gayab, isliye command sunai hi nahi deta tha.

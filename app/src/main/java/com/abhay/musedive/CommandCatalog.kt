@@ -1,7 +1,7 @@
 package com.abhay.musedive
 
 /**
- * V13 command catalog — har line ek asli chalne wala command example hai
+ * V14 command catalog — har line ek asli chalne wala command example hai
  * (Hindi/Hinglish + English dono). help isi list se banta hai, isliye
  * jo help me dikhta hai wahi app samajhta hai. Count help ke upar dikhta hai.
  */
@@ -139,7 +139,17 @@ object CommandCatalog {
             "ai youtube me lofi search karo", "naya kaam settings kholo",
             "screen dekho", "session status"
         ),
-        "◉ V13 SKYDIVE PROCESS (mic fix + 3 mode + log)" to listOf(
+        "◉ V14 AI-FIRST (kuch bhi bolo, command yaad nahi karna)" to listOf(
+            "arre youtube par lofi wala gana laga do",
+            "screen par jo dikh raha hai samjhao",
+            "settings me jaakar wifi wala kholo",
+            "thoda neeche karo, aur neeche",
+            "ye wala video band karke dusra chalao",
+            "mujhe kal subah saat baje uthana hai",
+            "dekho mode", "madad mode", "khud karo mode",
+            "ruk jao", "session band karo"
+        ),
+        "◉ MODE / LOG (mic fix + 3 mode + log)" to listOf(
             "dekho mode", "madad mode", "khud karo mode", "mode kya hai",
             "action log", "kya kiya", "mic test", "voice session chalu",
             "session band karo", "pointer dikhao Search"
@@ -155,8 +165,9 @@ object CommandCatalog {
         if (chosen.isEmpty())
             return "❓ \"$filter\" wala group nahi mila. Sirf \"help\" likho, saare $total commands milenge."
         val sb = StringBuilder()
-        sb.append("❓ MUSEDIVE V13 — $total COMMANDS (likho ya 🎤 bolo)\n")
-        sb.append("Har line ek chalne wala example hai. Naam/number badal kar bolo.\n")
+        sb.append("❓ MUSEDIVE V14 AI-FIRST — kuch bhi bolo, AI samjhega\n")
+        sb.append("Neeche wale $total sirf bina-key fallback examples hain.\n")
+        sb.append("Key lagi ho to command yaad karne ki zaroorat nahi.\n")
         for ((name, cmds) in chosen) {
             sb.append("\n").append(name).append(" (").append(cmds.size).append(")\n")
             for (c in cmds) sb.append("• ").append(c).append("\n")

@@ -26,7 +26,7 @@ import android.widget.*
 import kotlin.math.abs
 import org.json.JSONObject
 
-/** MuseDive Phase 5 V13 — Jarvis/Ultron orb + action engine + confirm gate. Skydive-style: local commands + optional AI brain loop. */
+/** MuseDive Phase 6 V14 — Jarvis/Ultron orb + action engine + confirm gate. Skydive-style: local commands + optional AI brain loop. */
 class MuseDiveService : AccessibilityService() {
     companion object {
         @Volatile var instance: MuseDiveService? = null
@@ -222,7 +222,7 @@ class MuseDiveService : AccessibilityService() {
         return best?.takeIf { it.third > 0 }
     }
     fun openApp(name: String): String {
-        val hit = matchApp(name) ?: return "❌ V13 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
+        val hit = matchApp(name) ?: return "❌ V14 \"$name\" app nahi mila. \"apps\" likho, saari list dikhegi."
         val (label, pkg, _) = hit
         if (SafetyGate.isBlockedPackage(pkg)) return "⛔ Blocked app ($label) — nahi kholunga."
         var launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -235,9 +235,9 @@ class MuseDiveService : AccessibilityService() {
         }
         return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            startActivity(launch); "🚀 V13 Khola: $label"
+            startActivity(launch); "🚀 V14 Khola: $label"
         } catch (e: Exception) {
-            "❌ V13 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
+            "❌ V14 App nahi khula ($label): ${e.javaClass.simpleName} ${e.message}"
         }
     }
     private fun appsText(): String {
@@ -271,7 +271,7 @@ class MuseDiveService : AccessibilityService() {
             }
         }
     }
-    // ===== V13 VOICE ENGINE: AudioRecord lagatar mic, BEEP/RESTART LOOP BAND =====
+    // ===== V14 VOICE ENGINE: AudioRecord lagatar mic, BEEP/RESTART LOOP BAND =====
     @Volatile var voiceSession = false
     @Volatile private var listening = false
     @Volatile private var micTestMode = false
@@ -281,7 +281,7 @@ class MuseDiveService : AccessibilityService() {
     private var sessionResult: ((String) -> Unit)? = null
     private var micIndicator: TextView? = null
     private var heardBanner: TextView? = null
-    // V13: ek hi mic, lagatar khula. Restart loop aur beep hamesha ke liye band.
+    // V14: ek hi mic, lagatar khula. Restart loop aur beep hamesha ke liye band.
     private var continuousMic: ContinuousMic? = null
     @Volatile private var micProcessing = false
     /** Chhote sound effects — code se bante hain, file size zero. */
@@ -289,7 +289,7 @@ class MuseDiveService : AccessibilityService() {
         runCatching {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 55)
             when (kind) {
-                "start" -> { /* V13: mic par beep bilkul nahi */ }
+                "start" -> { /* V14: mic par beep bilkul nahi */ }
                 "ok" -> tg.startTone(ToneGenerator.TONE_PROP_ACK, 180)
                 "error" -> tg.startTone(ToneGenerator.TONE_PROP_NACK, 220)
                 "confirm" -> tg.startTone(ToneGenerator.TONE_PROP_PROMPT, 200)
@@ -379,7 +379,7 @@ class MuseDiveService : AccessibilityService() {
         if (!AiBrain.hasKey(this)) {
             // Key na ho to lagatar session nahi — ek baar push-to-talk, restart kabhi nahi.
             voiceSession = false
-            result("🎤 Lagatar sunne ke liye free Gemini key chahiye dost — app me \"Gemini Free\" preset se key dalo (chat me kabhi nahi). Abhi ek baar sun raha hu, bolo…")
+            result("🎤 Kuch bhi bolne par samajhne ke liye free Gemini key chahiye dost — app me \"Gemini Free\" preset se key dalo (chat me kabhi nahi). Bina key sirf fixed command chalega, ek baar sun raha hu, bolo…")
             listenOnce(result); return
         }
         if (voiceSession && continuousMic?.isRunning == true) {
@@ -397,40 +397,76 @@ class MuseDiveService : AccessibilityService() {
         showMicIndicator("🎤 SUN RAHA HU  ░░░░░░░░░░")
         speak("Voice session chalu dost, bolo kya karu", force = true)
     }
-    /** Awaaz khatm hui — Gemini se suna+samjha ek saath, phir command. */
+    /**
+     * V14 AI-FIRST: awaaz khatm -> fresh screenshot + screen list + awaaz
+     * EK saath AI dimaag ko. AI matlab samjhe, goal banaye, phir aiGoal loop
+     * screen dekh-dekh kar kaam kare. Fixed 318-command matcher yahan NAHI
+     * chalta — wo sirf bina-key fallback hai.
+     */
     private fun handleUtterance(wav: ByteArray) {
         val result = sessionResult ?: { panelText?.text = it }
         if (!voiceSession) return
         micProcessing = true; orb?.mode = 3
         showMicIndicator("🟠 SAMAJH RAHA HU…")
-        Thread {
-            val reply = runCatching { AiBrain.askAudio(this, wav) }
-            main.post {
-                micProcessing = false
-                if (!voiceSession) return@post
-                reply.onFailure {
-                    result("🎤 Awaaz samajh nahi aayi: ${it.message} — phir bolo, sun raha hu.")
-                    resumeMicAfterSpeech(); return@post
+        val blocked = SafetyGate.isBlockedPackage(currentPackage())
+        val screen = if (blocked) null else snapshotText().joinToString("\n")
+        val recent = history.takeLast(4).joinToString(" | ").ifEmpty { "koi nahi" }
+        captureScreenshot { jpeg ->
+            Thread {
+                val reply = runCatching {
+                    AiBrain.askAudioScreen(this, wav, screen,
+                        if (blocked) null else jpeg, agentMode, recent) }
+                main.post {
+                    micProcessing = false
+                    if (!voiceSession) return@post
+                    reply.onFailure {
+                        result("🎤 Samajh nahi aaya dost: ${it.message} — phir bolo, sun raha hu.")
+                        speak("Samajh nahi aaya dost, phir bolo")
+                        resumeMicAfterSpeech(); return@post
+                    }
+                    val raw = reply.getOrDefault("")
+                    val json = runCatching {
+                        JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+                    }.getOrNull()
+                    val heard = json?.optString("heard")?.trim().orEmpty().ifEmpty { raw.trim() }
+                    val goal = json?.optString("goal")?.trim().orEmpty()
+                    val chatReply = json?.optString("reply")?.trim().orEmpty()
+                    if (heard.isEmpty() && goal.isEmpty()) { resumeMicAfterSpeech(); return@post }
+                    showHeard("🎤 Suna: \"$heard\"")
+                    result("🎤 Suna: \"$heard\"")
+                    history.add(heard); if (history.size > 30) history.removeAt(0)
+                    stopped = false; orb?.active = true
+                    val low = (goal + " " + heard).lowercase()
+                    when {
+                        goal.equals("session band karo", true) ||
+                        low.contains("session band") || low.contains("sunna band") -> {
+                            stopVoiceSession(result)
+                            speak("Session band kar diya dost", force = true) }
+                        goal.equals("ruk jao", true) -> {
+                            aiRunning = false; aiGeneration++; slowScrolling = false
+                            result("⏸ Ruk gaya dost — agla kaam bolo")
+                            speak("Ruk gaya dost"); resumeMicAfterSpeech() }
+                        low.contains("dekho mode") -> { agentMode = "dekho"
+                            result("👀 Dekho mode — sirf samjhaunga"); speak("Dekho mode chalu")
+                            resumeMicAfterSpeech() }
+                        low.contains("madad mode") -> { agentMode = "madad"
+                            result("🤝 Madad mode — poochh kar karunga"); speak("Madad mode chalu")
+                            resumeMicAfterSpeech() }
+                        low.contains("khud karo mode") || low.contains("khud mode") -> {
+                            agentMode = "khud"
+                            result("🚀 Khud karo mode — khud karunga"); speak("Khud karo mode chalu")
+                            resumeMicAfterSpeech() }
+                        goal.isNotEmpty() -> {
+                            result("🧠 Samjha: $goal")
+                            aiGoal(goal, result); resumeMicAfterSpeech() }
+                        chatReply.isNotEmpty() -> {
+                            result("🧠 $chatReply"); speak(chatReply)
+                            resumeMicAfterSpeech() }
+                        else -> resumeMicAfterSpeech()
+                    }
                 }
-                val raw = reply.getOrDefault("")
-                val json = runCatching {
-                    JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-                }.getOrNull()
-                val heard = json?.optString("heard")?.trim().orEmpty().ifEmpty { raw.trim() }
-                val cmd = hinglish(json?.optString("command")?.trim().orEmpty().ifEmpty { heard }).trim()
-                if (cmd.isEmpty()) { resumeMicAfterSpeech(); return@post }
-                showHeard("🎤 Suna: \"$heard\"\n✅ Samjha: $cmd")
-                result("🎤 Suna: \"$heard\"  →  ✅ Samjha: $cmd")
-                stopped = false; orb?.active = true
-                val low = cmd.lowercase()
-                if (low.contains("session band") || low.contains("sunna band") ||
-                    low == "voice band karo" || low.contains("lagatar band")) {
-                    stopVoiceSession(result); speak("Session band kar diya dost", force = true); return@post
-                }
-                runCommand(cmd, result)
-                resumeMicAfterSpeech()
-            }
-        }.start()
+            }.start()
+        }
     }
     fun stopVoiceSession(result: ((String) -> Unit)? = null) {
         voiceSession = false; listening = false; micProcessing = false; orb?.mode = 0
@@ -483,7 +519,7 @@ class MuseDiveService : AccessibilityService() {
         val rec = SpeechRecognizer.createSpeechRecognizer(this); recognizer = rec
         rec.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) {
-                orb?.mode = 1; // V13: beep nahi showMicIndicator("🔴 🎤 SUN RAHA HU — BOLO")
+                orb?.mode = 1; // V14: beep nahi showMicIndicator("🔴 🎤 SUN RAHA HU — BOLO")
                 result("🔴 Sun raha hu ($voiceLang) — bolo dost…")
             }
             override fun onBeginningOfSpeech() { showMicIndicator("🔴 🎤 SUN LIYA — BOLTE RAHO") }
@@ -503,7 +539,7 @@ class MuseDiveService : AccessibilityService() {
                     voiceSession = false; return
                 }
                 voiceErrors++; micTestMode = false
-                // V13: error par restart LOOP nahi. Ek baar suna, khatm.
+                // V14: error par restart LOOP nahi. Ek baar suna, khatm.
                 result("🎤 Phir sunna ho to 🎤 Bolo dabao, ya free key dal kar lagatar session chalu karo.")
             }
             override fun onResults(b: Bundle?) {
@@ -557,21 +593,37 @@ class MuseDiveService : AccessibilityService() {
             result("🎤 Mic shuru nahi hua: ${it.message}")
         }
     }
+    private var lastSpoken = ""
+    private var lastSpokenAt = 0L
+    /**
+     * V14 TTS pakad-pakad fix: ek baar me EK chhota vakya, wahi baat
+     * dohrana band, jaldi-jaldi bolna band. Pehle har result bolta tha aur
+     * QUEUE_FLUSH se awaaz kat-kat kar aati thi — wahi pareshaani thi.
+     */
     private fun speak(text: String, force: Boolean = false) {
         if ((!voiceOn && !force) || !ttsReady) return
-        val clean = text.replace(Regex("[^\\p{L}\\p{N} .,!?\\-:]"), " ")
-            .replace(Regex("\\s+"), " ").trim().take(220)
+        var clean = text.replace(Regex("[^\\p{L}\\p{N} .,!?\\-:]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        // Sirf pehla vakya — lambi list kabhi mat bolo.
+        val cut = clean.indexOfFirst { it == '.' || it == '!' || it == '?' }
+        if (cut in 12..160) clean = clean.substring(0, cut + 1)
+        clean = clean.take(140).trim()
         if (clean.isEmpty()) return
-        // Bolte time continuous mic pause (khula rehta hai, apni awaaz nahi sunta).
+        val now = System.currentTimeMillis()
+        if (!force && clean.equals(lastSpoken, true) && now - lastSpokenAt < 6000) return
+        if (!force && now - lastSpokenAt < 900) return // kat-kat bolna band
+        lastSpoken = clean; lastSpokenAt = now
         if (voiceSession) continuousMic?.pause()
-        orb?.mode = 2; tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "musedive")
+        orb?.mode = 2
+        tts?.stop()
+        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "musedive")
         if (voiceSession) resumeMicAfterSpeech()
     }
-    // ----- V13: slow scroll, AI loop, auto-search -----
+    // ----- V14: slow scroll, AI loop, auto-search -----
     @Volatile private var slowScrolling = false
     @Volatile private var aiRunning = false
     private val history = mutableListOf<String>()
-    // V13 Skydive process: Dekho (sirf samjhaye/pointer) · Madad (poochh kar kare) · Khud (khud kare)
+    // V14 Skydive process: Dekho (sirf samjhaye/pointer) · Madad (poochh kar kare) · Khud (khud kare)
     private var agentMode: String
         get() = getSharedPreferences("musedive", MODE_PRIVATE).getString("mode", "madad") ?: "madad"
         set(v) { getSharedPreferences("musedive", MODE_PRIVATE).edit().putString("mode", v).apply() }
@@ -585,7 +637,7 @@ class MuseDiveService : AccessibilityService() {
             .putString("actionlog", actionLog.joinToString("\n")).apply()
     }
     private fun screenHash() = snapshotText().joinToString("|").hashCode().toString()
-    @Volatile private var actionSpeed = 1 // 0 deliberate 1 balanced 2 fast
+    @Volatile private var actionSpeed = 2 // V14 default FAST: 0 deliberate 1 balanced 2 fast
     @Volatile private var planMode=false
     private var customRules=""
     private var overlayView: TextView?=null
@@ -638,7 +690,7 @@ class MuseDiveService : AccessibilityService() {
         }, 2200)
     }
     @Volatile private var aiGeneration = 0
-    /** Screenshot JPEG (max 720px wide) — blocked app par kabhi nahi. */
+    /** Screenshot JPEG (max 512px wide, V14 fast) — blocked app par kabhi nahi. */
     private fun captureScreenshot(cb: (ByteArray?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30 || SafetyGate.isBlockedPackage(currentPackage())) { cb(null); return }
         runCatching {
@@ -650,11 +702,11 @@ class MuseDiveService : AccessibilityService() {
                         result.hardwareBuffer.close(); soft
                     }.getOrNull()
                     if (bmp == null) { cb(null); return }
-                    val scale = 720f / maxOf(bmp.width, 1)
+                    val scale = 512f / maxOf(bmp.width, 1)
                     val small = if (scale < 1f) Bitmap.createScaledBitmap(
-                        bmp, 720, (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
+                        bmp, 512, (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
                     val out = ByteArrayOutputStream()
-                    small.compress(Bitmap.CompressFormat.JPEG, 65, out)
+                    small.compress(Bitmap.CompressFormat.JPEG, 50, out)
                     cb(out.toByteArray())
                 }
                 override fun onFailure(errorCode: Int) { cb(null) }
@@ -675,9 +727,9 @@ class MuseDiveService : AccessibilityService() {
         val steering = aiRunning
         aiRunning = true; closePanel()
         result(if (steering) "🧠 Theek hai, purana chhod kar naya kaam: $goal"
-               else "🧠 Samajh gaya dost, kar raha hu: $goal")
-        speak("Samajh gaya dost, kar raha hu")
-        var stepNo = 0; var lastCmd = ""; var repeats = 0
+               else "🧠 Kar raha hu dost: $goal")
+        // V14: shuru me bolna band — jawab sirf kaam khatm par, ek vakya.
+        var stepNo = 0; var lastCmd = ""; var repeats = 0; val doneSteps = mutableListOf<String>()
         fun loop() {
             if (gen != aiGeneration || !aiRunning || stopped) return
             if (SafetyGate.isBlockedPackage(currentPackage())) {
@@ -687,13 +739,14 @@ class MuseDiveService : AccessibilityService() {
             val screen = snapshotText().joinToString("\n").take(3500)
             captureScreenshot { jpeg ->
                 if (gen != aiGeneration || !aiRunning || stopped) return@captureScreenshot
-                val system = "Tum MuseDive ho, Android phone agent (Skydive jaisa). Screenshot aur screen list dono dekho. Har baar SIRF ek command do, kuch aur nahi. " +
-                    "Allowed: open <app> | tap <label> | tap <number> | type <text> | scroll down | scroll up | swipe left | swipe right | back | home | pointer <label> | wait | DONE <jawab> | ASK <sawal>. " +
+                val system = "Tum MuseDive ho, Android phone agent (Skydive jaisa). User ne fixed command nahi diya, apni baat boli hai — goal ka matlab samjho, khud plan banao. Har step par FRESH screenshot aur screen list milti hai, dono dekho. Har baar SIRF ek step do, kuch aur nahi. " +
+                    "Allowed steps: open <app> | tap <label> | tap <number> | type <text> | scroll down | scroll up | swipe left | swipe right | back | home | recents | notifications | volume badhao | volume kam karo | torch chalu | torch band | pointer <label> | wait | DONE <ek chhota Hinglish vakya> | ASK <ek chhota sawal>. " +
+                    "SPEED: screen saaf dikhe aur agle 2-5 steps pakke hon to ek saath PLAN do: PLAN: step1 | step2 | step3 — jaise PLAN: open youtube | tap Search | type lofi. Shak ho to sirf ek step do. " +
                     "Process: pehle pichla step CHECK karo screen dekh kar — hua to aage, nahi hua to DUSRA tareeka try karo, wahi command dohrana mat. " +
                     (if (agentMode == "dekho") "DEKHO mode hai: sirf pointer/DONE/ASK do, tap/type bilkul nahi. " else "") +
                     "User rules: " + (getSharedPreferences("musedive", MODE_PRIVATE).getString("rules", "") ?: "") +
                     ". Bank/UPI/WhatsApp/password/OTP kabhi mat chhuo. Send/delete/pay/call par DONE se pehle ASK karo. Hinglish samjho. Orb/panel ko ignore karo."
-                val user = "Goal: $goal\nStep: $stepNo/15\nScreen list:\n$screen"
+                val user = "Goal: $goal\nStep: $stepNo/15\nAb tak kiya: " + doneSteps.takeLast(6).joinToString(" -> ").ifEmpty { "kuch nahi" } + "\nScreen list:\n$screen"
                 Thread {
                     val reply = runCatching { AiBrain.askVision(this, system, user, jpeg) }
                         .getOrElse { "ASK AI se jawab nahi aaya: ${it.message}" }
@@ -706,20 +759,38 @@ class MuseDiveService : AccessibilityService() {
                                 result("✅ $ans"); speak(ans) }
                             cmd.startsWith("ASK", true) -> { aiRunning = false
                                 result("❓ ${cmd.drop(3).trim()}"); speak(cmd.drop(3).trim()) }
-                            cmd.equals("wait", true) -> main.postDelayed({ loop() }, 1800)
+                            cmd.equals("wait", true) -> main.postDelayed({ loop() }, 900)
+                            cmd.startsWith("PLAN:", true) -> {
+                                val steps = cmd.drop(5).split("|").map { it.trim() }
+                                    .filter { it.isNotEmpty() }.take(5)
+                                if (steps.isEmpty()) { main.postDelayed({ loop() }, 400) }
+                                else {
+                                    result("🧠 Plan: " + steps.joinToString(" → "))
+                                    steps.forEachIndexed { i, st ->
+                                        main.postDelayed({
+                                            if (gen == aiGeneration && aiRunning && !stopped &&
+                                                !SafetyGate.isBlockedPackage(currentPackage())) {
+                                                doneSteps.add(st); logAction("🧠 Plan step: $st")
+                                                runSingle(st, { /* status */ }, verifyRetry = true)
+                                            }
+                                        }, i * 800L)
+                                    }
+                                    main.postDelayed({ loop() }, steps.size * 800L + 700L)
+                                }
+                            }
                             cmd.isEmpty() -> { aiRunning = false; result("🧠 AI khaali jawab diya, ruk gaya") }
                             else -> {
                                 if (cmd == lastCmd) repeats++ else { repeats = 0; lastCmd = cmd }
                                 if (repeats >= 2) { aiRunning = false
                                     result("🧠 Ek hi step baar-baar ho raha tha, ruk gaya: $cmd"); return@post }
-                                result("🧠 Step $stepNo: $cmd")
+                                doneSteps.add(cmd); result("🧠 Step $stepNo: $cmd")
                                 logAction("🧠 AI step $stepNo: $cmd")
                                 if (cmd.startsWith("pointer ", true)) {
                                     val q = cmd.drop(8).trim()
                                     val hit = snapshotItems().second.firstOrNull { it.label.contains(q, true) }
                                     if (hit != null) showPointer(hit.x, hit.y, hit.label)
                                 } else runSingle(cmd, { /* status */ }, verifyRetry = true)
-                                main.postDelayed({ loop() }, when (actionSpeed) { 0 -> 2600L; 2 -> 1200L; else -> 2000L })
+                                main.postDelayed({ loop() }, when (actionSpeed) { 0 -> 1400L; 2 -> 500L; else -> 900L })
                             }
                         }
                     }
@@ -892,8 +963,8 @@ class MuseDiveService : AccessibilityService() {
         // --- baat-cheet ---
         when (low) {
             "hello", "hi", "namaste" -> return "👋 Hello dost! Bolo kya karu? \"help\" se ${CommandCatalog.total} commands dekho."
-            "kaun ho tum", "tum kaun ho" -> return "🤖 Main MuseDive V13 hu dost — tumhara phone agent. App kholna, tap, scroll, search, voice sab karta hu."
-            "tumhara naam kya hai", "naam kya hai" -> return "✨ Mera naam MuseDive V13 hai dost."
+            "kaun ho tum", "tum kaun ho" -> return "🤖 Main MuseDive V14 hu dost — tumhara phone agent. App kholna, tap, scroll, search, voice sab karta hu."
+            "tumhara naam kya hai", "naam kya hai" -> return "✨ Mera naam MuseDive V14 hai dost."
             "shukriya", "thanks", "thank you", "dhanyavaad" -> return "😊 Koi baat nahi dost!"
             "bye dost", "bye", "alvida" -> return "👋 Bye dost! Orb yahi rahega, jab chaho bula lena."
         }
@@ -1035,7 +1106,7 @@ class MuseDiveService : AccessibilityService() {
             "sim settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
             "default apps settings" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
             "backup settings" to Settings.ACTION_PRIVACY_SETTINGS,
-            "system update" to Settings.ACTION_SETTINGS,
+            "system update" to Settings.ACTION_SYSTEM_UPDATE_SETTINGS,
             "do not disturb settings" to Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
             "nfc settings" to Settings.ACTION_NFC_SETTINGS,
             "vpn settings" to Settings.ACTION_VPN_SETTINGS
@@ -1334,6 +1405,21 @@ class MuseDiveService : AccessibilityService() {
         if(planMode && !cmd.lowercase().contains("plan mode off") && !cmd.lowercase().startsWith("haan karo") && !cmd.lowercase().startsWith("ha karo")){
             result("📋 Plan: 1) Screen inspect 2) '$cmd' ke steps 3) Safety check 4) Verify. Karne ke liye bolo: haan karo $cmd");return}
         val effective=if(cmd.lowercase().startsWith("haan karo "))cmd.drop(10).trim() else if(cmd.lowercase().startsWith("ha karo "))cmd.drop(8).trim() else cmd
+        // V14 AI-FIRST: key ho to likhi hui baat bhi seedha AI dimaag ko.
+        // Fixed command matcher sirf bina-key fallback. Session/mode/help
+        // jaise control local rahenge taaki turant chalein.
+        val elow = effective.lowercase()
+        val localControl = elow.startsWith("help") || elow == "madad" ||
+            elow.startsWith("apps") || elow.contains("mode") ||
+            elow.contains("session") || elow.contains("mic") ||
+            elow in listOf("ruk jao","ruk","roko sab","sab roko","chup","stop","chalu") ||
+            elow.startsWith("awaaz") || elow.contains("action log") ||
+            elow == "history" || elow.startsWith("ai ") || elow.startsWith("chutku ") ||
+            elow.startsWith("haan") || elow.contains("plan mode")
+        if (AiBrain.hasKey(this) && !localControl &&
+            !SafetyGate.isBlockedPackage(currentPackage())) {
+            aiGoal(effective, result); return
+        }
         // Multi-step: "youtube kholo phir search dabao" — ek-ek karke, har ek safety se.
         val parts = effective.split(Regex("\\s+(phir|then)\\s+|;"))
             .map { it.trim() }.filter { it.isNotEmpty() }
@@ -1746,11 +1832,11 @@ class MuseDiveService : AccessibilityService() {
         val w = wm ?: return
         panel?.let { runCatching { w.removeView(it) }; panel = null; panelText = null; return }
         val status = TextView(this).apply {
-            text = if (stopped) "◉ V13 · STOP — CHALU dabao" else "◉ V13 · Online — likho ya 🎤 bolo"
+            text = if (stopped) "◉ V14 · STOP — CHALU dabao" else "◉ V14 · Online — likho ya 🎤 bolo"
             setTextColor(Color.rgb(0, 229, 255)); textSize = 13f; setPadding(dp(16), dp(8), dp(16), 0)
         }
         val title = TextView(this).apply {
-            text = "M U S E D I V E  ·  V13"; setTextColor(Color.WHITE); textSize = 18f
+            text = "M U S E D I V E  ·  V14"; setTextColor(Color.WHITE); textSize = 18f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.25f; setPadding(dp(16), dp(14), dp(16), 0)
         }

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Phase 1 fixed: INTERNET ab bhi nahi. Bubble accessibility overlay
+         se aata hai, SYSTEM_ALERT_WINDOW permission nahi chahiye.
+         Battery button ke liye sirf ye ek permission: -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- V9: Hindi voice command ke liye mic. Sirf jab tum mic dabao tab sunta hai. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- V9: sirf optional AI brain ke liye. Key na dalo to kuch bahar nahi jata. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- V9: alarm/timer command ke liye. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- V7 FIX: <queries> ke baad bhi vivo par app nahi khula. Ye permission
+         saari installed apps dikhati hai taaki koi bhi app khul sake.
+         (Play Store par ye restricted hai, hum side-load karte hain.) -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- V6 FIX: Android 11+ package visibility. Iske bina dusri apps
+         dikhti hi nahi thi, isliye "App khul nahi sakta" aata tha. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.instagram.android" />
+        <package android:name="org.telegram.messenger" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".MuseDiveService"
+            android:exported="true"
+            android:label="@string/service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+</manifest>

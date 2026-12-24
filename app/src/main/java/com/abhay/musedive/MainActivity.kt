@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             if (svc == null) output.text = "Pehle Accessibility me MuseDive V15 ON karo, phir yahan aao."
             else { MuseDiveService.stopped = false; svc.showBubble()
                 svc.startVoiceSession { msg -> runOnUiThread { output.text = msg } }
-                output.text = "🎙 Session chalu! Mic lagatar khula hai, beep nahi aayegi. Upar level meter hilega jab bologe.\nStep by step bolo: 'youtube kholo' phir 'scroll down'\nBand: "session band karo" · Mode: "dekho mode" / "madad mode" / "khud karo mode"" }
+                output.text = "🎙 Session chalu! Mic lagatar khula hai, beep nahi aayegi. Upar level meter hilega jab bologe.\nStep by step bolo: 'youtube kholo' phir 'scroll down'\nBand: 'session band karo' · Mode: 'dekho mode' / 'madad mode' / 'khud karo mode'" }
             refresh()
         }
         btn("🧪  MIC TEST (suna hua dikhega)") {
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         }
         btn("🎤  Mic Permission (Hindi voice ke liye)") {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-            output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n"YouTube kholo" · 'gana roko' · 'alarm 7 baje'"
+            output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n'YouTube kholo' · 'gana roko' · 'alarm 7 baje'"
         }
         btn("⚙  Accessibility Settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("🔋  Battery Unrestricted (Vivo)") {

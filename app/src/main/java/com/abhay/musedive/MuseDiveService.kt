@@ -1,278 +1,366 @@
 package com.abhay.musedive
 
 import android.accessibilityservice.AccessibilityService
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.os.Build
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.ViewConfiguration
-import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.accessibilityservice.GestureDescription
+import android.content.*
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.os.*
+import android.view.*
+import android.view.accessibility.*
+import android.widget.*
 import kotlin.math.abs
 
-/**
- * MuseDive Phase 1 fixed — sirf "aankh", tap/type ab bhi nahi
- * (canPerformGestures=false). AntiGem review ki kamiyan sudhari:
- * 1) Floating bubble (TYPE_ACCESSIBILITY_OVERLAY, extra permission nahi):
- *    dusri app ke upar rehkar wahi screen padhta hai — pehle sirf
- *    MuseDive ki apni screen padhti thi.
- * 2) isVisibleToUser filter + dedupe + compact indexed format.
- * 3) flagReportViewIds (viewIdResourceName) aur
- *    flagRetrieveInteractiveWindows (windows list) ab sach me use hote hain.
- * 4) lastPackage keyboard/SystemUI/apni app se overwrite nahi hota.
- * 5) API <33 par node.recycle().
- * 6) SafetyGate.check() ab padhne se pehle call hota hai.
- */
+/** MuseDive Phase 2 V5 — Jarvis/Ultron orb + action engine + confirm gate. Local only, no INTERNET. */
 class MuseDiveService : AccessibilityService() {
-
     companion object {
         @Volatile var instance: MuseDiveService? = null
-        @Volatile var stopped: Boolean = true
+        @Volatile var stopped = true
         @Volatile var lastPackage: String? = null
-        /** MainActivity live status ke liye. */
         @Volatile var onStateChanged: (() -> Unit)? = null
     }
-
-    private var windowManager: WindowManager? = null
-    private var bubble: Button? = null
+    private var wm: WindowManager? = null
+    private var orb: OrbView? = null
     private var panel: LinearLayout? = null
+    private var confirmView: LinearLayout? = null
+    private var panelText: TextView? = null
+    private var torchOn = false
+    private val main = Handler(Looper.getMainLooper())
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    override fun onServiceConnected() {
-        instance = this
-        onStateChanged?.invoke()
-    }
-
+    override fun onServiceConnected() { instance = this; onStateChanged?.invoke() }
     override fun onInterrupt() {}
-
-    override fun onDestroy() {
-        hideBubble()
-        instance = null
-        stopped = true
-        onStateChanged?.invoke()
-        super.onDestroy()
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        val cls = event.className?.toString().orEmpty()
-        // Keyboard, notification shade, SystemUI aur apni app asli app ko
-        // overwrite na karein — warna blocklist check galat ho jata tha.
+    override fun onDestroy() { hideBubble(); instance = null; stopped = true; onStateChanged?.invoke(); super.onDestroy() }
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = e.packageName?.toString() ?: return
+        val cls = e.className?.toString().orEmpty()
         if (pkg == packageName || pkg == "com.android.systemui") return
         if (pkg.contains("inputmethod") || cls.contains("InputMethod")) return
-        if (pkg == "com.google.android.inputmethod.latin" ||
-            pkg.startsWith("com.touchtype.swiftkey")) return
         lastPackage = pkg
     }
-
-    /**
-     * Apni overlay/app chhodkar saamne wali asli app ka root.
-     * v3 fix: sirf isActive/isFocused window (split-screen/PiP me galat
-     * window nahi padhegi). Caller root ka malik hai — use ke baad
-     * recycle(root) caller karega (API <33 par).
-     */
+    private fun recycle(n: AccessibilityNodeInfo?) {
+        if (n != null && Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") n.recycle()
+    }
     private fun foregroundRoot(): AccessibilityNodeInfo? {
         try {
-            // Active/focused pehle, baaki baad me — par chunna sirf
-            // active/focused me se hai; koi na mile to fallback neeche.
-            val sorted = (windows ?: emptyList())
-                .sortedByDescending { it.isActive || it.isFocused }
-            for (w in sorted) {
+            for (w in (windows ?: emptyList()).sortedByDescending { it.isActive || it.isFocused }) {
                 if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
                 if (!w.isActive && !w.isFocused) continue
-                val root = w.root ?: continue
-                val pkg = root.packageName?.toString()
-                if (pkg != null && pkg != packageName) return root
-                recycle(root)
+                val r = w.root ?: continue
+                val pkg = r.packageName?.toString()
+                if (pkg != null && pkg != packageName) return r
+                recycle(r)
             }
-        } catch (_: Exception) { /* windows na mile to neeche fallback */ }
-        // Fallback: active window ka root (caller recycle karega).
+        } catch (_: Exception) {}
         return rootInActiveWindow
     }
-
     fun currentPackage(): String? {
-        val root = foregroundRoot()
-        val pkg = root?.packageName?.toString() ?: lastPackage
-        // v3 fix: rootInActiveWindow dobara mat bulao — har call ek naya
-        // AccessibilityNodeInfo banata hai jo recycle nahi hota tha (leak).
-        recycle(root)
-        return pkg
+        val r = foregroundRoot(); val pkg = r?.packageName?.toString() ?: lastPackage; recycle(r); return pkg
     }
-
-    private fun recycle(node: AccessibilityNodeInfo?) {
-        if (node != null && Build.VERSION.SDK_INT < 33) {
-            @Suppress("DEPRECATION") node.recycle()
-        }
-    }
-
-    fun snapshotText(maxNodes: Int = 120): List<String> {
-        if (stopped) return listOf("⏸ MuseDive ruka hai. Pehle app me 'Chalu karo' dabao.")
-        val root = foregroundRoot()
-            ?: return listOf("Screen nahi mili. Koi app kholo, phir dobara try karo.")
+    data class NodeItem(val index: Int, val label: String, val kind: String, val x: Int, val y: Int)
+    fun snapshotItems(max: Int = 120): Pair<String?, List<NodeItem>> {
+        val root = foregroundRoot() ?: return null to emptyList()
         val pkg = root.packageName?.toString() ?: lastPackage
-        // SafetyGate.check ab sach me call hota hai (pehle dead code tha).
-        if (SafetyGate.check(pkg, "read", null) == SafetyGate.Decision.BLOCK) {
-            recycle(root)
-            return listOf("⛔ Ye app block list me hai ($pkg). MuseDive iski screen nahi padhega.")
-        }
-        val out = mutableListOf("📱 App: ${pkg ?: "?"}")
-        val seen = HashSet<String>()
-        var index = 0
-        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || index >= maxNodes || depth > 25) return
-            // Hidden/off-screen nodes junk bhar dete the — sirf visible.
-            if (node.isVisibleToUser && !node.isPassword) {
-                val text = node.text?.toString()?.trim().orEmpty()
-                val desc = node.contentDescription?.toString()?.trim().orEmpty()
-                val shown = text.ifEmpty { desc }
+        val out = mutableListOf<NodeItem>(); val seen = HashSet<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int, parentClick: Boolean) {
+            if (n == null || out.size >= max || depth > 25) return
+            val click = n.isClickable || parentClick
+            if (n.isVisibleToUser && !n.isPassword) {
+                val shown = n.text?.toString()?.trim().orEmpty()
+                    .ifEmpty { n.contentDescription?.toString()?.trim().orEmpty() }
                 if (shown.isNotEmpty()) {
-                    val r = Rect(); node.getBoundsInScreen(r)
-                    val key = "$shown|${r.centerX()},${r.centerY()}"
-                    if (seen.add(key)) {
-                        val kind = when {
-                            node.isEditable -> "edit"
-                            node.isClickable -> "btn"
-                            else -> "txt"
-                        }
-                        val id = node.viewIdResourceName
-                            ?.substringAfterLast('/')?.let { " id:$it" } ?: ""
-                        // Compact indexed format: AI ke liye chhota/fast.
-                        out += "[$index] $kind \"$shown\" (${r.centerX()},${r.centerY()})$id"
-                        index++
+                    val r = Rect(); n.getBoundsInScreen(r)
+                    if (seen.add("$shown|${r.centerX()},${r.centerY()}")) {
+                        val kind = when { n.isEditable -> "edit"; click -> "btn"; n.isScrollable -> "scroll"; else -> "txt" }
+                        var label = shown
+                        if (n.isCheckable) label += if (n.isChecked) " [ON]" else " [OFF]"
+                        if (!n.isEnabled) label += " [disabled]"
+                        out += NodeItem(out.size, label, kind, r.centerX(), r.centerY())
                     }
                 }
             }
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i)
-                walk(child, depth + 1)
-                recycle(child)
-            }
+            for (i in 0 until n.childCount) { val ch = n.getChild(i); walk(ch, depth + 1, click); recycle(ch) }
         }
-        walk(root, 0)
-        recycle(root)
-        if (out.size == 1) out += "(Is screen par padhne layak text nahi mila.)"
-        return out
+        walk(root, 0, false); recycle(root); return pkg to out
     }
-
-    // ---- Floating bubble: dusri app ke upar se screen padhna ----
-    fun showBubble() {
-        if (bubble != null) return
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        windowManager = wm
-        val btn = Button(this).apply {
-            text = "👁"
-            setBackgroundColor(Color.argb(220, 20, 20, 20))
-            setTextColor(Color.WHITE)
+    fun snapshotText(): List<String> {
+        if (stopped) return listOf("⏸ STOP laga hai — CHALU dabao.")
+        val (pkg, items) = snapshotItems()
+        if (SafetyGate.check(pkg, "read", null) == SafetyGate.Decision.BLOCK)
+            return listOf("⛔ Blocked app ($pkg) — screen nahi padhunga.")
+        val lines = items.map { "[${it.index}] ${it.kind} \"${it.label}\" (${it.x},${it.y})" }
+        return listOf("◉ $pkg") + lines.ifEmpty { listOf("(text nahi mila)") }
+    }
+    private fun gesture(points: List<Pair<Float, Float>>, dur: Long = 120) {
+        val path = Path(); path.moveTo(points[0].first, points[0].second)
+        points.drop(1).forEach { path.lineTo(it.first, it.second) }
+        dispatchGesture(GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, dur)).build(), null, null)
+    }
+    fun tapAt(x: Int, y: Int) = gesture(listOf(x.toFloat() to y.toFloat()), 80)
+    fun swipe(down: Boolean) {
+        val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
+        val x = w / 2f; val a = if (down) h * .75f else h * .30f; val b = if (down) h * .30f else h * .75f
+        gesture(listOf(x to a, x to b), 320)
+    }
+    private fun findNode(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        val root = foregroundRoot() ?: return null
+        var found: AccessibilityNodeInfo? = null
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || found != null || d > 25) return
+            if (n.isVisibleToUser && match(n)) { found = AccessibilityNodeInfo.obtain(n); return }
+            for (i in 0 until n.childCount) { val ch = n.getChild(i); walk(ch, d + 1); recycle(ch) }
         }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+        walk(root, 0); recycle(root); return found
+    }
+    private fun clickNodeOrParent(n: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(n)
+        repeat(6) {
+            val c = cur ?: return false
+            if (c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            val parent = c.parent; recycle(c); cur = parent
+        }
+        return false
+    }
+    fun tapLabel(label: String): String {
+        val node = findNode {
+            it.text?.toString()?.contains(label, true) == true ||
+            it.contentDescription?.toString()?.contains(label, true) == true
+        } ?: return "❌ \"$label\" screen par nahi mila."
+        val r = Rect(); node.getBoundsInScreen(r)
+        val ok = clickNodeOrParent(node); recycle(node)
+        if (!ok) tapAt(r.centerX(), r.centerY())
+        return "👆 Tap: \"$label\""
+    }
+    fun typeText(text: String): String {
+        val node = findNode { it.isEditable && it.isFocused } ?: findNode { it.isEditable }
+            ?: return "❌ Type ki jagah nahi mili — pehle box tap karo."
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args); recycle(node)
+        return if (ok) "⌨️ Likha: \"$text\"" else "❌ Type nahi hua."
+    }
+    fun openApp(name: String): String {
+        val known = mapOf("youtube" to "com.google.android.youtube", "chrome" to "com.android.chrome",
+            "settings" to "com.android.settings", "instagram" to "com.instagram.android",
+            "telegram" to "org.telegram.messenger", "camera" to "com.android.camera")
+        val key = name.lowercase().trim()
+        var pkg = known.entries.firstOrNull { key.contains(it.key) }?.value
+        if (pkg == null) {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pkg = packageManager.queryIntentActivities(intent, 0)
+                .firstOrNull { it.loadLabel(packageManager).toString().contains(name, true) }
+                ?.activityInfo?.packageName
+        }
+        if (pkg == null) return "❌ \"$name\" app nahi mila."
+        if (SafetyGate.isBlockedPackage(pkg)) return "⛔ Blocked app — nahi kholunga."
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return "❌ App khul nahi sakta."
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch)
+        return "🚀 Khola: $name"
+    }
+    fun runCommand(raw: String, result: (String) -> Unit) {
+        val cmd = raw.trim(); if (cmd.isEmpty()) return
+        if (stopped) { result("⏸ STOP laga hai — CHALU dabao."); return }
+        val decision = SafetyGate.check(currentPackage(),
+            if (cmd.startsWith("type", true)) "type" else "action", cmd)
+        if (decision == SafetyGate.Decision.BLOCK) { result("⛔ Blocked — ye nahi karunga."); return }
+        if (decision == SafetyGate.Decision.CONFIRM) {
+            showConfirm(cmd) { execute(cmd, result) }; result("⚠️ Confirm popup dekho…"); return
+        }
+        execute(cmd, result)
+    }
+    private fun execute(cmd: String, result: (String) -> Unit) {
+        val low = cmd.lowercase()
+        val msg = when {
+            low == "back" || low == "piche" -> { performGlobalAction(GLOBAL_ACTION_BACK); "◀ Back" }
+            low == "home" -> { performGlobalAction(GLOBAL_ACTION_HOME); "⌂ Home" }
+            low == "recents" -> { performGlobalAction(GLOBAL_ACTION_RECENTS); "▦ Recents" }
+            low == "notifications" -> { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); "🔔 Notifications" }
+            low.contains("scroll down") || low == "neeche" -> { swipe(true); "⬇ Scroll down" }
+            low.contains("scroll up") || low == "upar" -> { swipe(false); "⬆ Scroll up" }
+            low.startsWith("open ") -> openApp(cmd.drop(5))
+            low.endsWith(" kholo") -> openApp(cmd.dropLast(5))
+            low.startsWith("tap ") -> {
+                val q = cmd.drop(4).trim(); val idx = q.toIntOrNull()
+                if (idx != null) {
+                    val item = snapshotItems().second.getOrNull(idx)
+                    if (item == null) "❌ Number $idx nahi hai."
+                    else { tapAt(item.x, item.y); "👆 Tap [${item.index}] ${item.label}" }
+                } else tapLabel(q)
+            }
+            low.startsWith("type ") -> typeText(cmd.drop(5))
+            low.startsWith("likho ") -> typeText(cmd.drop(6))
+            low.contains("torch") -> try {
+                val cm = getSystemService(CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+                val id = cm.cameraIdList.firstOrNull {
+                    cm.getCameraCharacteristics(it)
+                        .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                }
+                if (id == null) "❌ Torch nahi mili."
+                else { torchOn = !torchOn; cm.setTorchMode(id, torchOn); if (torchOn) "🔦 Torch ON" else "🔦 Torch OFF" }
+            } catch (e: Exception) { "❌ Torch error: ${e.message}" }
+            else -> "🤔 Samjha nahi. Try: open youtube / tap Search / scroll down / back"
+        }
+        result(msg); main.postDelayed({ refreshPanel() }, 700)
+    }
+    private fun glass(radius: Int, fill: Int, stroke: Int) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat(); setColor(fill); setStroke(dp(1), stroke)
+    }
+    fun showBubble() {
+        if (orb != null) return
+        val w = getSystemService(WINDOW_SERVICE) as WindowManager; wm = w
+        val view = OrbView(this).apply { active = !stopped; contentDescription = "MuseDive orb" }
+        val size = dp(72)
+        val params = WindowManager.LayoutParams(size, size,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 240 }
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.TOP or Gravity.END; x = dp(10); y = dp(180) }
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         var downTime = 0L; var moved = false
-        // V4 BUG FIX: pehle threshold sirf 24 raw px tha (~9dp) — aam tap
-        // me ungli itna hil hi jati hai, isliye tap "drag" samjha jata tha
-        // aur panel khulta hi nahi tha (video me yahi dikha). Ab system
-        // touch-slop (dp-based) use hota hai, aur drag shuru hone se pehle
-        // bubble hilta bhi nahi.
         val slop = ViewConfiguration.get(this).scaledTouchSlop
-        btn.setOnTouchListener { v, e ->
+        view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; downTime = e.eventTime
-                    startX = params.x; startY = params.y; moved = false; true
-                }
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; downTime = e.eventTime; startX = params.x; startY = params.y; moved = false; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (downX - e.rawX).toInt(); val dy = (e.rawY - downY).toInt()
                     if (!moved && abs(dx) + abs(dy) > slop * 2) moved = true
-                    if (moved) {
-                        params.x = startX + dx; params.y = startY + dy
-                        runCatching { wm.updateViewLayout(btn, params) }
-                    }
+                    if (moved) { params.x = startX + dx; params.y = startY + dy; runCatching { w.updateViewLayout(view, params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
-                    val dist = abs(e.rawX - downX) + abs(e.rawY - downY)
-                    if (!moved && dist <= slop * 2 && e.eventTime - downTime < 600) {
-                        v.performClick(); togglePanel()
-                    }
-                    true
-                }
+                MotionEvent.ACTION_UP -> { if (!moved && e.eventTime - downTime < 600) { v.performClick(); togglePanel() }; true }
                 MotionEvent.ACTION_CANCEL -> { moved = false; true }
                 else -> false
             }
         }
-        btn.setOnClickListener { /* tap upar touch listener me handle hota hai */ }
-        wm.addView(btn, params)
-        bubble = btn
+        view.setOnClickListener {}
+        w.addView(view, params); orb = view
     }
-
     fun hideBubble() {
-        val wm = windowManager ?: return
-        panel?.let { runCatching { wm.removeView(it) } }; panel = null
-        bubble?.let { runCatching { wm.removeView(it) } }; bubble = null
+        val w = wm ?: return
+        listOf<View?>(panel, confirmView, orb).forEach { v -> v?.let { runCatching { w.removeView(it) } } }
+        panel = null; confirmView = null; orb = null; panelText = null
     }
-
-    fun isBubbleShown(): Boolean = bubble != null
-
+    fun isBubbleShown() = orb != null
+    private fun refreshPanel() { panelText?.text = snapshotText().joinToString("\n") }
+    private fun chip(label: String, cmd: String, status: TextView) = TextView(this).apply {
+        text = label; setTextColor(Color.rgb(140, 240, 255)); textSize = 13f
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        background = glass(20, Color.argb(40, 0, 229, 255), Color.argb(120, 0, 229, 255))
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+        setOnClickListener { runCommand(cmd) { status.text = it } }
+    }
     private fun togglePanel() {
-        val wm = windowManager ?: return
-        panel?.let { runCatching { wm.removeView(it) }; panel = null; return }
-        val lines = runCatching { snapshotText() }
-            .getOrElse { listOf("⚠️ Screen padhne me error: ${it.message}") }
-        val tv = TextView(this).apply {
-            text = lines.joinToString("\n")
-            setTextColor(Color.WHITE); textSize = 14f
-            setPadding(32, 16, 32, 32)
+        val w = wm ?: return
+        panel?.let { runCatching { w.removeView(it) }; panel = null; panelText = null; return }
+        val status = TextView(this).apply {
+            text = if (stopped) "◉ STOP — CHALU dabao" else "◉ Online — command likho"
+            setTextColor(Color.rgb(0, 229, 255)); textSize = 13f; setPadding(dp(16), dp(8), dp(16), 0)
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(Button(this@MuseDiveService).apply {
-                text = "↻ Refresh"
-                setOnClickListener {
-                    tv.text = runCatching { snapshotText() }
-                        .getOrElse { listOf("⚠️ Error: ${it.message}") }
-                        .joinToString("\n")
-                }
+        val title = TextView(this).apply {
+            text = "M U S E D I V E"; setTextColor(Color.WHITE); textSize = 18f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.25f; setPadding(dp(16), dp(14), dp(16), 0)
+        }
+        val input = EditText(this).apply {
+            hint = "open youtube · tap Search · scroll down…"
+            setHintTextColor(Color.rgb(110, 140, 160)); setTextColor(Color.WHITE); textSize = 15f
+            background = glass(14, Color.argb(60, 255, 255, 255), Color.argb(90, 0, 229, 255))
+            setPadding(dp(14), dp(10), dp(14), dp(10)); isSingleLine = true
+        }
+        val go = Button(this).apply {
+            text = "▶ RUN"; setTextColor(Color.BLACK); textSize = 14f
+            background = glass(14, Color.rgb(0, 229, 255), Color.rgb(0, 229, 255))
+            setOnClickListener { runCommand(input.text.toString()) { status.text = it } }
+        }
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(8), dp(12), 0)
+            addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(go, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        }
+        val chips1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), 0)
+            addView(chip("◀ Back", "back", status)); addView(chip("⌂ Home", "home", status))
+            addView(chip("⬇ Scroll", "scroll down", status)); addView(chip("⬆ Scroll", "scroll up", status))
+        }
+        val chips2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), 0, dp(8), 0)
+            addView(chip("▶ YouTube", "open youtube", status))
+            addView(chip("⚙ Settings", "open settings", status)); addView(chip("🔦 Torch", "torch", status))
+        }
+        val tv = TextView(this).apply {
+            text = snapshotText().joinToString("\n"); setTextColor(Color.rgb(200, 230, 240))
+            textSize = 12.5f; typeface = Typeface.MONOSPACE; setPadding(dp(16), dp(10), dp(16), dp(16))
+        }
+        panelText = tv
+        fun smallBtn(label: String, click: () -> Unit) = Button(this).apply {
+            text = label; setTextColor(Color.rgb(140, 240, 255)); textSize = 12f
+            background = glass(12, Color.argb(35, 0, 229, 255), Color.argb(100, 0, 229, 255))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+            setOnClickListener { click() }
+        }
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(6), dp(12), dp(12))
+            addView(smallBtn(if (stopped) "▶ CHALU" else "⛔ STOP") {
+                stopped = !stopped; orb?.active = !stopped
+                status.text = if (stopped) "◉ STOP — sab band" else "◉ Online"
+                (getChildAt(0) as Button).text = if (stopped) "▶ CHALU" else "⛔ STOP"; refreshPanel()
             })
-            addView(Button(this@MuseDiveService).apply {
-                text = "📋 Copy"
-                setOnClickListener {
-                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("MuseDive", tv.text))
-                    text = "✓ Copied"
-                }
+            addView(smallBtn("↻ Refresh") { refreshPanel() })
+            addView(smallBtn("📋 Copy") {
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("MuseDive", tv.text)); status.text = "✓ Copied"
             })
-            addView(Button(this@MuseDiveService).apply {
-                text = "✖ Close"
-                setOnClickListener { togglePanel() }
-            })
+            addView(smallBtn("✖ Close") { togglePanel() })
         }
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(235, 15, 15, 15))
-            addView(header)
-            addView(ScrollView(this@MuseDiveService).apply { addView(tv) })
+            background = glass(24, Color.argb(242, 4, 14, 24), Color.argb(160, 0, 229, 255))
+            addView(title); addView(status); addView(inputRow); addView(chips1); addView(chips2)
+            addView(ScrollView(this@MuseDiveService).apply { addView(tv) }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(footer)
         }
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.92).toInt(),
-            (resources.displayMetrics.heightPixels * 0.6).toInt(),
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.CENTER }
-        runCatching { wm.addView(rootLayout, params); panel = rootLayout }
+            (resources.displayMetrics.widthPixels * 0.94).toInt(),
+            (resources.displayMetrics.heightPixels * 0.72).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.CENTER }
+        runCatching { w.addView(rootLayout, params); panel = rootLayout }
+    }
+    private fun showConfirm(cmd: String, onAllow: () -> Unit) {
+        val w = wm ?: return
+        confirmView?.let { runCatching { w.removeView(it) } }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = glass(24, Color.argb(248, 24, 6, 10), Color.rgb(255, 70, 70))
+            addView(TextView(this@MuseDiveService).apply {
+                text = "⚠️ CONFIRM KARO"; setTextColor(Color.rgb(255, 90, 90)); textSize = 17f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            })
+            addView(TextView(this@MuseDiveService).apply {
+                text = "\"$cmd\"\n\nYe sensitive ho sakta hai. Pakka karu?"
+                setTextColor(Color.WHITE); textSize = 15f; setPadding(0, dp(10), 0, dp(14))
+            })
+            val row = LinearLayout(this@MuseDiveService).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(Button(this@MuseDiveService).apply {
+                text = "✖ CANCEL"; setTextColor(Color.WHITE)
+                background = glass(14, Color.argb(60, 255, 255, 255), Color.GRAY)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) }
+                setOnClickListener { confirmView?.let { runCatching { w.removeView(it) } }; confirmView = null }
+            })
+            row.addView(Button(this@MuseDiveService).apply {
+                text = "✓ ALLOW"; setTextColor(Color.WHITE)
+                background = glass(14, Color.rgb(200, 40, 40), Color.rgb(255, 70, 70))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                setOnClickListener {
+                    confirmView?.let { runCatching { w.removeView(it) } }; confirmView = null; onAllow()
+                }
+            })
+            addView(row)
+        }
+        val params = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * 0.86).toInt(), -2,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.CENTER }
+        runCatching { w.addView(box, params); confirmView = box }
     }
 }

@@ -5,7 +5,7 @@ name: Build MuseDive APK
 # wrapper jar ki zaroorat nahi, seedha gradle chalta hai.
 # Istemaal: is folder ko GitHub repo me push karo -> Actions tab ->
 # "Build MuseDive APK" -> Run workflow -> khatm hone par
-# "MuseDive-V9" artifact download karo.
+# "MuseDive-V10" artifact download karo.
 on:
   workflow_dispatch:
   push:
@@ -24,9 +24,9 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
-      - name: Rename APK to MuseDive-V9
-        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V9.apk
+      - name: Rename APK to MuseDive-V10
+        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V10.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MuseDive-V9
-          path: MuseDive-V9.apk
+          name: MuseDive-V10
+          path: MuseDive-V10.apk

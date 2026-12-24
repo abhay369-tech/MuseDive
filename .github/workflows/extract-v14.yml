@@ -1,0 +1,35 @@
+name: Extract V14
+on:
+  push:
+    paths:
+      - 'musedive-phase6-v14.zip'
+      - '.github/workflows/extract-v14.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and push
+        run: |
+          if [ ! -f musedive-phase6-v14.zip ]; then echo "zip not found"; exit 0; fi
+          mkdir -p /tmp/v14
+          unzip -o musedive-phase6-v14.zip -d /tmp/v14
+          SRC=/tmp/v14
+          count=$(find /tmp/v14 -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$count" = "1" ]; then
+            only=$(find /tmp/v14 -mindepth 1 -maxdepth 1)
+            if [ -d "$only" ]; then SRC="$only"; fi
+          fi
+          cp -r "$SRC"/. .
+          rm -f musedive-phase6-v14.zip
+          git checkout -- .github
+          git clean -fd .github
+          sed -i 's/MuseDive-V13/MuseDive-V14/g; s/V13/V14/g' .github/workflows/build-apk.yml
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "V14 extracted" || echo "nothing to commit"
+          git push

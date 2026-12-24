@@ -15,12 +15,18 @@ jobs:
         run: |
           rm -rf /tmp/v15 && mkdir -p /tmp/v15
           unzip -o musedive-phase7-v15.zip -d /tmp/v15
-          find /tmp/v15 -maxdepth 3 -type d | head -50
           if [ -d /tmp/v15/app ]; then SRC=/tmp/v15/app; else SRC=$(find /tmp/v15 -maxdepth 3 -type d -name app | head -1); fi
-          echo "SRC=$SRC"
           test -n "$SRC"
           mkdir -p app
           cp -a "$SRC"/. app/
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('app/src/main/java/com/abhay/musedive/MainActivity.kt')
+          s = p.read_text()
+          for phrase in ['youtube kholo', 'scroll down', 'gana roko', 'alarm 7 baje']:
+              s = s.replace('"' + phrase + '"', "'" + phrase + "'")
+          p.write_text(s)
+          PY
       - name: Commit extracted source
         run: |
           git config user.name 'github-actions[bot]'

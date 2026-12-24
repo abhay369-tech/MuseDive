@@ -17,9 +17,9 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
-      - name: Rename APK to MuseDive-V13
-        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V13.apk
+      - name: Rename APK to MuseDive-V14
+        run: cp app/build/outputs/apk/debug/app-debug.apk MuseDive-V14.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MuseDive-V13
-          path: MuseDive-V13.apk
+          name: MuseDive-V14
+          path: MuseDive-V14.apk

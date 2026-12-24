@@ -34,7 +34,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "PHASE 2 · ACTION CORE"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
+            text = "PHASE 2 · ACTION CORE · V7"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
             letterSpacing = 0.35f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {

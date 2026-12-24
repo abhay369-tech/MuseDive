@@ -43,17 +43,25 @@ class MuseDiveService : AccessibilityService() {
         if (n != null && Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") n.recycle()
     }
     private fun foregroundRoot(): AccessibilityNodeInfo? {
+        // V6: panel khud focus le leta hai, isliye active window apna panel hota hai.
+        // Apni package hamesha chhodo; peeche wali asli app (lastPackage) chuno,
+        // warna sabse badi application window. Warna panel khud ko padh-padha kar loop banta tha.
         try {
-            for (w in (windows ?: emptyList()).sortedByDescending { it.isActive || it.isFocused }) {
+            var best: AccessibilityNodeInfo? = null; var bestArea = -1L
+            for (w in (windows ?: emptyList())) {
                 if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
-                if (!w.isActive && !w.isFocused) continue
                 val r = w.root ?: continue
                 val pkg = r.packageName?.toString()
-                if (pkg != null && pkg != packageName) return r
-                recycle(r)
+                if (pkg == null || pkg == packageName || pkg == "com.android.systemui") { recycle(r); continue }
+                if (pkg == lastPackage) { recycle(best); return r }
+                val b = Rect(); w.getBoundsInScreen(b)
+                val area = b.width().toLong() * b.height()
+                if (area > bestArea) { recycle(best); best = r; bestArea = area } else recycle(r)
             }
+            if (best != null) return best
         } catch (_: Exception) {}
-        return rootInActiveWindow
+        val r = rootInActiveWindow
+        return if (r?.packageName?.toString() == packageName) { recycle(r); null } else r
     }
     fun currentPackage(): String? {
         val r = foregroundRoot(); val pkg = r?.packageName?.toString() ?: lastPackage; recycle(r); return pkg
@@ -76,7 +84,7 @@ class MuseDiveService : AccessibilityService() {
                         var label = shown
                         if (n.isCheckable) label += if (n.isChecked) " [ON]" else " [OFF]"
                         if (!n.isEnabled) label += " [disabled]"
-                        out += NodeItem(out.size, label, kind, r.centerX(), r.centerY())
+                        out += NodeItem(out.size, label.take(90), kind, r.centerX(), r.centerY())
                     }
                 }
             }
@@ -155,9 +163,26 @@ class MuseDiveService : AccessibilityService() {
         }
         if (pkg == null) return "❌ \"$name\" app nahi mila."
         if (SafetyGate.isBlockedPackage(pkg)) return "⛔ Blocked app — nahi kholunga."
-        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return "❌ App khul nahi sakta."
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch)
-        return "🚀 Khola: $name"
+        // V7: QUERY_ALL_PACKAGES ke saath saari apps dikhengi. Teen tareeke try karo:
+        // 1) getLaunchIntentForPackage  2) queryIntentActivities se exact component
+        // 3) MAIN/LAUNCHER + setPackage. Error me V7 tag + asli wajah dikhegi,
+        // taaki pata chale naya version chal raha hai ya purana.
+        var launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch == null) {
+            val probe = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+            val hit = packageManager.queryIntentActivities(probe, 0).firstOrNull()
+            if (hit != null) launch = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(ComponentName(pkg, hit.activityInfo.name))
+            else launch = probe
+        }
+        return try {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            startActivity(launch)
+            "🚀 V7 Khola: $name"
+        } catch (e: Exception) {
+            "❌ V7 App nahi khula ($pkg): ${e.javaClass.simpleName} ${e.message}"
+        }
     }
     fun runCommand(raw: String, result: (String) -> Unit) {
         val cmd = raw.trim(); if (cmd.isEmpty()) return
@@ -170,8 +195,15 @@ class MuseDiveService : AccessibilityService() {
         }
         execute(cmd, result)
     }
+    private fun closePanel() {
+        panel?.let { runCatching { wm?.removeView(it) } }; panel = null; panelText = null
+    }
     private fun execute(cmd: String, result: (String) -> Unit) {
         val low = cmd.lowercase()
+        // V6: panel screen ka 72% dhakta tha — scroll/tap panel par hi padta tha.
+        // Action se pehle panel band; tap/type/scroll ke baad nayi screen ke saath wapas.
+        val reopen = low.contains("scroll") || low.startsWith("tap ") || low.startsWith("type ") || low.startsWith("likho ")
+        if (!low.contains("torch")) closePanel()
         val msg = when {
             low == "back" || low == "piche" -> { performGlobalAction(GLOBAL_ACTION_BACK); "◀ Back" }
             low == "home" -> { performGlobalAction(GLOBAL_ACTION_HOME); "⌂ Home" }
@@ -202,7 +234,8 @@ class MuseDiveService : AccessibilityService() {
             } catch (e: Exception) { "❌ Torch error: ${e.message}" }
             else -> "🤔 Samjha nahi. Try: open youtube / tap Search / scroll down / back"
         }
-        result(msg); main.postDelayed({ refreshPanel() }, 700)
+        result(msg)
+        if (reopen) main.postDelayed({ if (panel == null && !stopped) togglePanel() }, 900)
     }
     private fun glass(radius: Int, fill: Int, stroke: Int) = GradientDrawable().apply {
         cornerRadius = dp(radius).toFloat(); setColor(fill); setStroke(dp(1), stroke)
@@ -228,7 +261,12 @@ class MuseDiveService : AccessibilityService() {
                     if (moved) { params.x = startX + dx; params.y = startY + dy; runCatching { w.updateViewLayout(view, params) } }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!moved && e.eventTime - downTime < 600) { v.performClick(); togglePanel() }; true }
+                MotionEvent.ACTION_UP -> { if (!moved && e.eventTime - downTime < 600) {
+                    v.performClick()
+                    // V6: orb dabana hi user ki haan hai — STOP apne aap hat jayega.
+                    if (panel == null) { stopped = false; view.active = true }
+                    togglePanel()
+                }; true }
                 MotionEvent.ACTION_CANCEL -> { moved = false; true }
                 else -> false
             }
@@ -254,11 +292,11 @@ class MuseDiveService : AccessibilityService() {
         val w = wm ?: return
         panel?.let { runCatching { w.removeView(it) }; panel = null; panelText = null; return }
         val status = TextView(this).apply {
-            text = if (stopped) "◉ STOP — CHALU dabao" else "◉ Online — command likho"
+            text = if (stopped) "◉ V7 · STOP — CHALU dabao" else "◉ V7 · Online — command likho"
             setTextColor(Color.rgb(0, 229, 255)); textSize = 13f; setPadding(dp(16), dp(8), dp(16), 0)
         }
         val title = TextView(this).apply {
-            text = "M U S E D I V E"; setTextColor(Color.WHITE); textSize = 18f
+            text = "M U S E D I V E  ·  V7"; setTextColor(Color.WHITE); textSize = 18f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.25f; setPadding(dp(16), dp(14), dp(16), 0)
         }

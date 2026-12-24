@@ -126,7 +126,7 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "◉ V13 SKYDIVE PROCESS
+            text = """◉ V13 SKYDIVE PROCESS
 
 1) Accessibility ON karo  2) 🎙 VOICE SESSION dabao  3) Step by step bolo, main karta rahunga.
 
@@ -137,7 +137,7 @@ Bolo: \"youtube kholo\" · \"kholo youtube\" (ulta bhi chalega) · \"यूट�
 V13 mic fix: beep-beep restart loop band. Mic ek baar khulta hai, lagatar sunta hai, level meter dikhta hai. Lagatar sunne ke liye free Gemini key chahiye; bina key ek baar push-to-talk chalega.
 Purane saare commands bhi hain: orb panel me \"help\" bolo.
 
-Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM, OTP/PIN/password BLOCK."
+Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM, OTP/PIN/password BLOCK."""
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)

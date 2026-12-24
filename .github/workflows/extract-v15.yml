@@ -1,0 +1,31 @@
+name: Extract MuseDive V15
+on:
+  push:
+    paths:
+      - '.github/workflows/extract-v15.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract V15 source
+        run: |
+          rm -rf /tmp/v15 && mkdir -p /tmp/v15
+          unzip -o musedive-phase7-v15.zip -d /tmp/v15
+          find /tmp/v15 -maxdepth 3 -type d | head -50
+          if [ -d /tmp/v15/app ]; then SRC=/tmp/v15/app; else SRC=$(find /tmp/v15 -maxdepth 3 -type d -name app | head -1); fi
+          echo "SRC=$SRC"
+          test -n "$SRC"
+          mkdir -p app
+          cp -a "$SRC"/. app/
+          sed -i 's/MuseDive-V14/MuseDive-V15/g' .github/workflows/build-apk.yml
+      - name: Commit extracted source
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app .github/workflows/build-apk.yml
+          git diff --cached --quiet || git commit -m 'Apply MuseDive V15 source'
+          git push

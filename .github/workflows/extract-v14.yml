@@ -27,7 +27,6 @@ jobs:
           rm -f musedive-phase6-v14.zip
           git checkout -- .github
           git clean -fd .github
-          sed -i 's/MuseDive-V13/MuseDive-V14/g; s/V13/V14/g' .github/workflows/build-apk.yml
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add -A

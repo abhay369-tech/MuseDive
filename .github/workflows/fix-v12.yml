@@ -1,0 +1,29 @@
+name: Fix V12
+on:
+  push:
+    paths: ['.github/workflows/fix-v12.yml']
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix multiline string
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path('app/src/main/java/com/abhay/musedive/MainActivity.kt')
+          s=p.read_text()
+          s=s.replace('text = "◉ V12 SKYDIVE SESSION','text = """◉ V12 SKYDIVE SESSION',1)
+          s=s.replace('password BLOCK."','password BLOCK."""',1)
+          a=s.index('◉ V12 SKYDIVE SESSION')
+          b=s.index('password BLOCK.',a)
+          s=s[:a]+s[a:b].replace('\\"','"')+s[b:]
+          p.write_text(s)
+          PY
+          git config user.name github-actions[bot]
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -m "V12 fix multiline string" || echo "no changes"
+          git push

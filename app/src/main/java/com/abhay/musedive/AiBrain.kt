@@ -1,13 +1,27 @@
 package com.abhay.musedive
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** V11 optional AI brain: OpenAI-compatible (OpenAI/OpenRouter/nabh). Key sirf phone ke private prefs me. */
+/**
+ * V12 AI brain — Skydive-same loop ka dimag.
+ * OpenAI-compatible providers: Gemini (free tier), OpenRouter (free models),
+ * OpenAI, nabh. Key SIRF phone ke private prefs me rehti hai — chat me kabhi nahi.
+ * Screenshot (JPEG base64) sirf tab jata hai jab user AI kaam bole,
+ * aur blocked app (bank/UPI/WhatsApp) ki screen kabhi nahi bhejte.
+ */
 object AiBrain {
+    // Free preset 1: Google AI Studio ki free Gemini key.
+    const val GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    const val GEMINI_MODEL = "gemini-2.5-flash"
+    // Free preset 2: OpenRouter free router (free vision model khud chunta hai).
+    const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+    const val OPENROUTER_MODEL = "openrouter/free"
+
     fun prefs(c: Context) = c.getSharedPreferences("musedive_ai", Context.MODE_PRIVATE)
     fun hasKey(c: Context) = prefs(c).getString("key", "").orEmpty().isNotBlank()
     fun save(c: Context, endpoint: String, model: String, key: String) {
@@ -15,21 +29,49 @@ object AiBrain {
             .putString("model", model.trim()).putString("key", key.trim()).apply()
     }
     fun clear(c: Context) { prefs(c).edit().clear().apply() }
-    fun endpoint(c: Context) = prefs(c).getString("endpoint", "https://api.openai.com/v1/chat/completions").orEmpty()
-    fun model(c: Context) = prefs(c).getString("model", "gpt-4o-mini").orEmpty()
+    fun endpoint(c: Context) = prefs(c).getString("endpoint", GEMINI_ENDPOINT).orEmpty()
+    fun model(c: Context) = prefs(c).getString("model", GEMINI_MODEL).orEmpty()
+    fun providerName(c: Context): String {
+        val e = endpoint(c)
+        return when {
+            e.contains("generativelanguage") -> "Gemini (free)"
+            e.contains("openrouter") -> "OpenRouter (free)"
+            e.contains("openai.com") -> "OpenAI"
+            e.contains("nabh") -> "nabh"
+            else -> "Custom AI"
+        }
+    }
 
     /** Blocking call — hamesha background thread se chalao. */
-    fun ask(c: Context, system: String, user: String): String {
+    fun ask(c: Context, system: String, user: String): String =
+        call(c, system, JSONArray().put(JSONObject().put("type", "text").put("text", user)))
+
+    /** Screenshot ke saath sawal — AI screen dekh kar jawab deta hai. Blocking. */
+    fun askVision(c: Context, system: String, user: String, jpeg: ByteArray?): String {
+        if (jpeg == null || jpeg.isEmpty()) return ask(c, system, user)
+        val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        val parts = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", user))
+            .put(JSONObject().put("type", "image_url").put("image_url",
+                JSONObject().put("url", "data:image/jpeg;base64,$b64")))
+        return try { call(c, system, parts) }
+        catch (e: Exception) {
+            // Kuch free model image nahi lete — text-only par gir jao, kaam na ruke.
+            if ((e.message ?: "").contains("image", true)) ask(c, system, user) else throw e
+        }
+    }
+
+    private fun call(c: Context, system: String, userParts: JSONArray): String {
         val key = prefs(c).getString("key", "").orEmpty()
         if (key.isBlank()) throw IllegalStateException("AI key nahi hai")
         val body = JSONObject()
-            .put("model", model(c).ifBlank { "gpt-4o-mini" })
+            .put("model", model(c).ifBlank { GEMINI_MODEL })
             .put("temperature", 0.2)
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", system))
-                .put(JSONObject().put("role", "user").put("content", user)))
+                .put(JSONObject().put("role", "user").put("content", userParts)))
         val conn = URL(endpoint(c)).openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 45000
+        conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 60000
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Authorization", "Bearer $key")
@@ -38,7 +80,17 @@ object AiBrain {
         val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
             ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (code !in 200..299) throw IllegalStateException("AI error $code: ${text.take(160)}")
-        return JSONObject(text).getJSONArray("choices").getJSONObject(0)
-            .getJSONObject("message").getString("content").trim()
+        val content = JSONObject(text).getJSONArray("choices").getJSONObject(0)
+            .getJSONObject("message").get("content")
+        return when (content) {
+            is String -> content.trim()
+            is JSONArray -> buildString {
+                for (i in 0 until content.length()) {
+                    val p = content.optJSONObject(i) ?: continue
+                    if (p.optString("type") == "text") append(p.optString("text"))
+                }
+            }.trim()
+            else -> content.toString().trim()
+        }
     }
 }

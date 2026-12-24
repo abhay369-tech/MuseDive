@@ -1,7 +1,7 @@
 package com.abhay.musedive
 
 /**
- * V11 command catalog — har line ek asli chalne wala command example hai
+ * V12 command catalog — har line ek asli chalne wala command example hai
  * (Hindi/Hinglish + English dono). help isi list se banta hai, isliye
  * jo help me dikhta hai wahi app samajhta hai. Count help ke upar dikhta hai.
  */
@@ -132,6 +132,12 @@ object CommandCatalog {
             "awaaz tez bolo", "awaaz dheere bolo", "help", "madad",
             "commands", "help scroll", "help settings", "help volume",
             "help ai", "help app"
+        ),
+        "◉ V12 SKYDIVE SESSION (lagatar voice + AI aankh)" to listOf(
+            "voice session chalu", "lagatar suno", "session shuru karo",
+            "session band karo", "sunna band karo", "ruk jao",
+            "ai youtube me lofi search karo", "naya kaam settings kholo",
+            "screen dekho", "session status"
         )
     )
     val total: Int get() = groups.sumOf { it.second.size }
@@ -144,7 +150,7 @@ object CommandCatalog {
         if (chosen.isEmpty())
             return "❓ \"$filter\" wala group nahi mila. Sirf \"help\" likho, saare $total commands milenge."
         val sb = StringBuilder()
-        sb.append("❓ MUSEDIVE V11 — $total COMMANDS (likho ya 🎤 bolo)\n")
+        sb.append("❓ MUSEDIVE V12 — $total COMMANDS (likho ya 🎤 bolo)\n")
         sb.append("Har line ek chalne wala example hai. Naam/number badal kar bolo.\n")
         for ((name, cmds) in chosen) {
             sb.append("\n").append(name).append(" (").append(cmds.size).append(")\n")

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MuseDive V11</string>
-    <string name="service_label">MuseDive V11 (orb + action + Hindi voice)</string>
-    <string name="accessibility_description">MuseDive V11: gol orb se screen padhta hai aur tumhare command par tap, scroll, type, app kholna jaise action karta hai. Banking/UPI/WhatsApp par khud ruk jata hai, send/delete/pay par pehle CONFIRM poochhta hai.</string>
+    <string name="app_name">MuseDive V12</string>
+    <string name="service_label">MuseDive V12 (orb + action + Hindi voice)</string>
+    <string name="accessibility_description">MuseDive V12: gol orb se screen padhta hai aur tumhare command par tap, scroll, type, app kholna jaise action karta hai. Banking/UPI/WhatsApp par khud ruk jata hai, send/delete/pay par pehle CONFIRM poochhta hai.</string>
 </resources>

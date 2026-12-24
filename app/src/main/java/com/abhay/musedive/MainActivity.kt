@@ -34,8 +34,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "PHASE 3 · SKYDIVE CORE · V11"; textSize = 12f; setTextColor(Color.rgb(0, 229, 255))
-            letterSpacing = 0.35f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
+            text = "◉ V12 · SKYDIVE SESSION ◉"; textSize = 20f; setTextColor(Color.rgb(0, 229, 255))
+            textSize = 20f; letterSpacing = 0.2f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(14))
         })
         status = TextView(this).apply {
             textSize = 14f; setTextColor(Color.rgb(160, 220, 235)); gravity = Gravity.CENTER
@@ -61,6 +61,23 @@ class MainActivity : Activity() {
                     output.text = "Orb aa gaya ◉ — dusri app kholo, orb dabao, command likho:\nyoutube kholo · 🎤 bolo · tap Search · scroll down · help" }
             }; refresh()
         }
+        // V12: app khulte hi mic permission maango — voice hi sabse pehle.
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        btn("🎙  VOICE SESSION CHALU (lagatar sunega)", true) {
+            val svc = MuseDiveService.instance
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V12 ON karo, phir yahan aao."
+            else { MuseDiveService.stopped = false; svc.showBubble()
+                svc.startVoiceSession { msg -> runOnUiThread { output.text = msg } }
+                output.text = "🎙 Session chalu! Ab step by step bolo:\n\"youtube kholo\" phir \"scroll down\" phir \"volume badhao\"\nBand karne ko bolo: \"session band karo\"" }
+            refresh()
+        }
+        btn("🧪  MIC TEST (suna hua dikhega)") {
+            val svc = MuseDiveService.instance
+            if (svc == null) output.text = "Pehle Accessibility me MuseDive V12 ON karo."
+            else svc.startMicTest { msg -> runOnUiThread { output.text = msg } }
+        }
         btn("🎤  Mic Permission (Hindi voice ke liye)") {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
             output.text = "Mic Allow karo, phir orb panel me 🎤 Bolo dabakar Hindi me bolo:\n\"YouTube kholo\" · \"gana roko\" · \"alarm 7 baje\""
@@ -70,9 +87,9 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
-        // V11 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
+        // V12 AI Brain: optional key, sirf is phone me private save. Chat me kabhi mat bhejo.
         root.addView(TextView(this).apply {
-            text = "🧠 AI BRAIN (optional, Skydive-style)"; textSize = 15f
+            text = "🧠 AI BRAIN — Skydive-same (free key app me dalo)"; textSize = 15f
             setTextColor(Color.rgb(0, 229, 255)); setPadding(dp(6), dp(14), dp(6), dp(6))
         })
         fun field(hint: String, value: String, password: Boolean = false) = EditText(this).apply {
@@ -87,6 +104,14 @@ class MainActivity : Activity() {
         val modelField = field("Model (gpt-4o-mini / gpt-oss-20b…)", AiBrain.model(this))
         val keyField = field("API Key yahan dalo (chat me kabhi nahi)", "", true)
         root.addView(epField); root.addView(modelField); root.addView(keyField)
+        btn("🆓  Gemini Free preset (AI Studio key)") {
+            epField.setText(AiBrain.GEMINI_ENDPOINT); modelField.setText(AiBrain.GEMINI_MODEL)
+            output.text = "Gemini preset lag gaya. Free key ke liye browser me aistudio.google.com/apikey kholo, key banao, aur neeche wale box me yahi dalo — chat me kabhi nahi. Phir AI Key Save dabao."
+        }
+        btn("🆓  OpenRouter Free preset") {
+            epField.setText(AiBrain.OPENROUTER_ENDPOINT); modelField.setText(AiBrain.OPENROUTER_MODEL)
+            output.text = "OpenRouter preset lag gaya (free model router). Free key openrouter.ai/keys se banao, neeche box me dalo — chat me kabhi nahi. Phir AI Key Save dabao. Free limit: roz kuch hi AI kaam, khatm ho to kal phir."
+        }
         btn("🧠  AI Key Save Karo") {
             if (keyField.text.isBlank() && !AiBrain.hasKey(this)) output.text = "Pehle key dalo dost. Key na ho to bhi local commands chalenge."
             else {
@@ -101,7 +126,18 @@ class MainActivity : Activity() {
             MuseDiveService.stopped = true; MuseDiveService.instance?.hideBubble(); refresh()
         }
         output = TextView(this).apply {
-            text = "V11 me 300+ commands hain dost! Orb panel me \"help\" likho — saari list category-wise milegi.\n\nV11 Commands: koi bhi app naam se kholo (youtube / insta / termux…)\n🎤 Hindi voice · tap <naam> · <naam> dabao · type/likho · scroll/swipe\nback · home · screenshot · lock · volume · gana play/pause/next\nalarm 7 baje · timer 5 minute · google/youtube/maps par search\ntime · battery · apps (saari list) · help · phir se multi-step\n\nSafety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM."
+            text = "◉ V12 SKYDIVE SESSION
+
+1) Accessibility ON karo  2) 🎙 VOICE SESSION dabao  3) Step by step bolo, main karta rahunga.
+
+Bolo: \"youtube kholo\" · \"kholo youtube\" (ulta bhi chalega) · \"यूट्यूब खोलो\"
+\"ai youtube me lofi search karo\" (AI screen dekh kar karega, free key chahiye)
+\"ruk jao\" = kaam roko · \"session band karo\" = sunna band
+
+Voice na sune to 🧪 MIC TEST dabao — suna hua aur asli error yahi dikhega.
+Purane 318 commands bhi hain: orb panel me \"help\" bolo.
+
+Safety: bank/UPI/WhatsApp blocked, send/delete/pay/call par CONFIRM, OTP/PIN/password BLOCK."
             textSize = 13f; setTextColor(Color.rgb(140, 180, 200)); setPadding(dp(6), dp(12), dp(6), 0)
         }
         root.addView(output)
